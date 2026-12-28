@@ -320,7 +320,19 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 
 ### Testing
 
-- Vitest specs live in `tests/` (not co-located).
+Four suites, all in `tests/` (not co-located). The first three run in CI:
+
+| Command              | What it proves                                                           |
+| -------------------- | ------------------------------------------------------------------------ |
+| `npm test`           | Units and pages in jsdom, with Firebase mocked. Coverage has a floor.    |
+| `npm run test:e2e`   | Every route in Chromium under the production CSP: no errors, axe passes. |
+| `npm run test:rules` | `firestore.rules` / `storage.rules` on the emulators (needs Java 21+).   |
+| `npm run visual`     | Pixels, against a local baseline.                                        |
+
+`npm run check:bundle`, after a build, guards the CSP and the lazy chunks (landmines 15, 16).
+
+- **Any change to a rules file needs a test in `tests/rules/`.** Mocked tests cannot see rules: the
+  admin's Delete button was denied for months while its unit test passed.
 - Use `vi.hoisted()` for mock variables referenced in `vi.mock()` factories, and mock Firebase
   modules at the top of the file **before** importing the component under test.
 - Render through `renderWithProviders` (`tests/helpers/render.tsx`): router + language.
@@ -339,6 +351,8 @@ npm run build            # tsc --noEmit && vite build → dist/
 npm run preview
 npm test                 # Vitest
 npm run test:coverage
+npm run test:e2e         # Browser suite, production CSP
+npm run test:rules       # Security rules, on the Firebase emulators
 npm run visual           # Visual regression against your local baseline
 npm run visual:baseline  # (Re)generate the baseline — required on a fresh clone
 npm run test:visual:update
@@ -409,7 +423,7 @@ npm run set-admin -- <your-email>   # grant the admin custom claim FIRST
 npm run deploy:rules                # firestore rules + indexes + storage rules
 ```
 
-The rules require `request.auth.token.admin == true`. Deploying them before the
+Run `npm run test:rules` before deploying them. The rules require `request.auth.token.admin == true`. Deploying them before the
 claim exists denies every write, including from the admin UI. The claim only
 reaches the browser after a fresh sign-in.
 

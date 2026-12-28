@@ -14,7 +14,7 @@ export default function ResumeeButton({ icon, link }: ResumeeButtonProps) {
       <img
         src={`/images/icons/${icon}.svg`}
         className="h-7 w-7 cursor-pointer border-none p-1"
-        alt="Logo Resumee Button"
+        alt={icon}
       />
     </a>
   );

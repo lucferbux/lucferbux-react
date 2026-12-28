@@ -25,7 +25,7 @@ export default function FlatButtonLink({
         <img
           src={`/images/icons/${icon}.svg`}
           className="transition-transform duration-600 ease-[cubic-bezier(0.075,0.82,0.165,1)] group-hover:scale-110"
-          alt="Logo Social Button"
+          alt=""
         />
         <span className="my-auto mr-auto ml-2 text-[15px] font-medium leading-[18px] text-white">
           {text}

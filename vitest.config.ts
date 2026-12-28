@@ -16,12 +16,15 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./tests/setup.ts"],
-    include: ["tests/**/*.test.{ts,tsx}"],
+    include: ["tests/{unit,integration}/**/*.test.{ts,tsx}"],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov", "html"],
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/main.tsx", "src/vite-env.d.ts", "src/**/*.d.ts"],
+      // A floor just under today's numbers, so coverage cannot slide back
+      // unnoticed. Raise it when it rises; do not lower it to pass CI.
+      thresholds: { statements: 88, branches: 78, functions: 87, lines: 89 },
     },
     css: true,
   },

@@ -15,7 +15,7 @@ export default function WaveBody() {
         {/* Bottom wave */}
         <img
           src="/images/waves/hero-wave3.svg"
-          alt="Body Wave"
+          alt=""
           className="hero-wave3 absolute top-[400px] max-w-none 3xl:w-full"
         />
       </div>

@@ -13,7 +13,7 @@ export default function WaveHero() {
       {/* Wave 1 — z:-1, natural width below 1440px */}
       <img
         src="/images/waves/hero-wave1.svg"
-        alt="Hero Wave 1"
+        alt=""
         className="absolute top-[140px] -z-1 max-w-none 3xl:w-full"
       />
       {/* Backdrop blur between gradient and upper waves — z:-1 */}
@@ -21,13 +21,13 @@ export default function WaveHero() {
       {/* Wave 2 — z:0, semi-transparent, natural width below 1440px */}
       <img
         src="/images/waves/hero-wave2.svg"
-        alt="Hero Wave 2"
+        alt=""
         className="absolute top-[350px] z-0 max-w-none opacity-20 3xl:w-full"
       />
       {/* Wave 3 — z:0, dark mode swap via CSS, natural width below 1440px */}
       <img
         src="/images/waves/hero-wave3.svg"
-        alt="Hero Wave 3"
+        alt=""
         className="hero-wave3 absolute top-[550px] z-0 max-w-none 3xl:w-full"
       />
     </div>

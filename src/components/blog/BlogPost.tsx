@@ -13,7 +13,7 @@ import rehypePrismPlus from "rehype-prism-plus";
 import CodePenEmbed from "./CodePenEmbed";
 import WaveBody from "../backgrounds/WaveBody";
 import type { Components } from "react-markdown";
-import { useMemo } from "react";
+import { Children, isValidElement, useMemo } from "react";
 import type { ReactNode, ReactElement } from "react";
 import "../../styles/blog.css";
 import { useTranslation, type Messages } from "../../i18n/LanguageContext";
@@ -30,34 +30,26 @@ interface BlogPostProps {
   notice?: string;
 }
 
-/** Detects if a paragraph's only child is a CodePen link and renders an embed. */
+const CODEPEN = /^https?:\/\/(www\.)?codepen\.io\/.+\/pen\/.+$/;
+
+/**
+ * The CodePen URL when it is all a paragraph contains, so it can be embedded.
+ *
+ * remark-gfm autolinks a bare URL, so what arrives is one `<a>`. react-markdown
+ * passes a lone child as itself and several as an array; `Children.toArray`
+ * covers both. Checking only for an array left every embed as a plain link.
+ */
 function isCodePenUrl(children: ReactNode): string | null {
-  // react-markdown wraps bare URLs in <a> tags via remark-gfm autolinks
-  // Check if the only child is a string that is a codepen URL
-  if (typeof children === "string") {
-    const trimmed = children.trim();
-    if (trimmed.match(/^https?:\/\/(www\.)?codepen\.io\/.+\/pen\/.+$/)) {
-      return trimmed;
-    }
-  }
-
-  // Check if children is an array with a single <a> element pointing to codepen
-  if (Array.isArray(children) && children.length === 1) {
-    const child = children[0];
-    if (
-      child &&
-      typeof child === "object" &&
-      "props" in (child as ReactElement)
-    ) {
-      const el = child as ReactElement<{ href?: string; children?: ReactNode }>;
-      const href = el.props?.href;
-      if (href && href.match(/^https?:\/\/(www\.)?codepen\.io\/.+\/pen\/.+$/)) {
-        return href;
-      }
-    }
-  }
-
-  return null;
+  const nodes = Children.toArray(children);
+  if (nodes.length !== 1) return null;
+  const [child] = nodes;
+  const url =
+    typeof child === "string"
+      ? child.trim()
+      : isValidElement<{ href?: string }>(child)
+        ? child.props.href
+        : undefined;
+  return url && CODEPEN.test(url) ? url : null;
 }
 
 /** Plain text of rendered children, for heading anchors. */

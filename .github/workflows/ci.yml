@@ -58,6 +58,43 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check the bundle
+        run: npm run check:bundle
+
+  # Every route in a real browser, under the production CSP, with axe.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:e2e
+
+  # firestore.rules and storage.rules against the real emulators.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Not a dev dependency: it brings hundreds of packages, and their
+      # advisories, for the sake of this one job. The runner image has Java.
+      - run: npm install --global --ignore-scripts firebase-tools@16.0.1
+      - run: npm run test:rules
+
   # Visual regression is a LOCAL gate, not a CI one.
   #
   # The baselines are gitignored: they are tens of megabytes of derived PNGs,

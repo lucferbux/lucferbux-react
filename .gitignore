@@ -2,6 +2,8 @@
 logs
 *.log
 npm-debug.log*
+firebase-debug.log*
+firestore-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
@@ -98,3 +100,6 @@ tests/visual/__screenshots__/
 
 # Playwright MCP scratch output
 .playwright-mcp/
+
+# Fixture build of the end-to-end suite
+/dist-e2e/

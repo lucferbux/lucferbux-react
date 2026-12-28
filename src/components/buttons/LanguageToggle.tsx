@@ -32,7 +32,8 @@ export default function LanguageToggle({ className }: { className?: string }) {
             type="button"
             lang={option}
             aria-pressed={active}
-            aria-label={m.a11y[SWITCH_LABEL[option]]}
+            // Starts with the visible text, so voice control can target it.
+            aria-label={`${LOCALE_LABEL[option]}: ${m.a11y[SWITCH_LABEL[option]]}`}
             onClick={() => setLocale(option)}
             className={clsx(
               "min-h-[32px] min-w-[40px] px-2 text-[13px] font-semibold transition",
