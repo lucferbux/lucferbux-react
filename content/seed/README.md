@@ -83,12 +83,12 @@ Credentials are resolved in this order:
 
 1. `FIRESTORE_EMULATOR_HOST` — no credentials needed.
 2. `GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`
-3. `scripts/serviceAccount.json` — gitignored.
-4. Application Default Credentials (`gcloud auth application-default login`).
+3. `~/.config/lucferbux/serviceAccount.json`, with permissions `600`.
 
-Note on ADC: it is a single global file per machine. If you also use `gcloud`
-for work, re-running that command replaces those credentials. A service account
-key at `scripts/serviceAccount.json` is isolated and does not disturb them.
+The key lives outside the repository on purpose: it is a full administrator of
+the Firebase project and does not expire. gcloud's default credentials are not
+picked up on their own, because they are global to the machine and may belong to
+another account; point `GOOGLE_APPLICATION_CREDENTIALS` at them to use them.
 
 Get a key from the Firebase console for project **`lucferbux-web-page`**, under
 _Project settings → Service accounts → Generate new private key_:
