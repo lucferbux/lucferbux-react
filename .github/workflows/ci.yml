@@ -95,17 +95,68 @@ jobs:
       - run: npm install --global --ignore-scripts firebase-tools@16.0.1
       - run: npm run test:rules
 
-  # Visual regression is a LOCAL gate, not a CI one.
+  # Every page, at seven widths and in both colour schemes, against `main`.
   #
-  # The baselines are gitignored: they are tens of megabytes of derived PNGs,
-  # and they are platform-specific anyway, since font rasterisation differs
-  # between macOS and Linux. Capture a baseline on the unmodified tree, make
-  # the change, then diff:
+  # Nothing is stored: fonts are drawn differently on each system, so the only
+  # screenshots this machine can trust are its own. It builds the target branch
+  # and the PR, and compares one with the other using the PR's tests.
   #
-  #   npm run visual:baseline   # on a clean tree
-  #   npm run visual            # after the change
-  #
-  # To make this a CI gate you would need a baseline the runner can trust —
-  # either generated in the same pinned container on every run (which only
-  # catches within-run nondeterminism, not regressions) or stored as a build
-  # artifact keyed to a known-good commit.
+  # A PR that means to change how the site looks fails here. Look at the report
+  # (the `visual-report` artifact), add the `visual-ok` label and re-run the job.
+  visual:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The merge commit and its parents; the first one is the target branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Check out and install the target branch
+        run: |
+          git worktree add ../base HEAD^1
+          npm ci --ignore-scripts --prefix ../base
+
+      - name: Take the reference screenshots
+        # A page this PR adds is not in the target branch. It has no reference,
+        # so the comparison below reports it.
+        continue-on-error: true
+        env:
+          VISUAL_ROOT: ../base
+        run: npm run visual:baseline
+
+      - name: Compare
+        id: compare
+        continue-on-error: true
+        run: npm run visual
+
+      - name: Upload the report
+        if: steps.compare.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-report
+          path: playwright-report
+          retention-days: 14
+
+      - name: Decide
+        if: steps.compare.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+        run: |
+          if gh pr view "$PR" --json labels --jq '.labels[].name' | grep -qx visual-ok; then
+            echo "::notice::The site looks different, and the visual-ok label accepts it."
+          else
+            echo "::error::The site looks different. See the visual-report artifact; if it is intended, add the visual-ok label and re-run this job."
+            exit 1
+          fi

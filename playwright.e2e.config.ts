@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { FIXTURE_ENV } from "./tests/helpers/fixtureEnv";
 
 const PORT = 4174;
 
@@ -26,7 +27,7 @@ export default defineConfig({
   },
   webServer: {
     command: `npx vite build --outDir dist-e2e && npx vite preview --outDir dist-e2e --port ${PORT} --strictPort`,
-    env: { VITE_FIXTURE_DATA: "1" },
+    env: FIXTURE_ENV,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 120_000,
