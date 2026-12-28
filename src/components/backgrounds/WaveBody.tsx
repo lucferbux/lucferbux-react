@@ -7,7 +7,7 @@ export default function WaveBody() {
           className="body-gradient absolute h-[800px] w-full"
           style={{
             background:
-              "linear-gradient(180deg, rgb(0, 119, 137) 13.57%, rgb(176, 196, 199) 98.38%)",
+              "linear-gradient(180deg, rgb(0, 119, 137) 18%, rgb(176, 196, 199) 98.38%)",
           }}
         />
         {/* Stars overlay — dark mode only */}
@@ -15,7 +15,7 @@ export default function WaveBody() {
         {/* Bottom wave */}
         <img
           src="/images/waves/hero-wave3.svg"
-          alt="Body Wave"
+          alt=""
           className="hero-wave3 absolute top-[400px] max-w-none 3xl:w-full"
         />
       </div>

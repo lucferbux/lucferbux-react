@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { FIXTURE_ENV } from "./tests/helpers/fixtureEnv";
 
 const PORT = 4173;
 
@@ -19,7 +20,8 @@ const PORT = 4173;
  * The baseline is gitignored and local: PNGs are derived artifacts, they are
  * tens of megabytes, and font rasterisation differs between platforms so they
  * would not transfer anyway. Generate one with `npm run visual:baseline` on an
- * unmodified tree before relying on `npm run visual`.
+ * unmodified tree before relying on `npm run visual`. CI makes its own on each
+ * PR, from a checkout of the target branch that `VISUAL_ROOT` points at.
  */
 export default defineConfig({
   testDir: "./tests/visual",
@@ -30,8 +32,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  workers: process.env.CI ? 2 : undefined,
-  reporter: process.env.CI ? [["html"], ["list"]] : [["list"]],
+  workers: process.env.CI ? 4 : undefined,
+  reporter: process.env.CI
+    ? [["html", { open: "never" }], ["list"]]
+    : [["list"]],
 
   expect: {
     toHaveScreenshot: {
@@ -75,7 +79,10 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: `VITE_FIXTURE_DATA=1 npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    env: FIXTURE_ENV,
+    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    // The checkout to build and photograph; this one unless CI says otherwise.
+    cwd: process.env.VISUAL_ROOT,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

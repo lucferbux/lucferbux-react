@@ -117,6 +117,7 @@ const en = {
     copyCode: "Copy",
     copiedCode: "Copied",
     copyCodeLabel: "Copy code",
+    diagram: "Diagram",
     anchor: "Link to this section",
     callout: {
       note: "Note",
@@ -149,6 +150,8 @@ const en = {
     switchToSpanish: "Cambiar a español",
     skipToContent: "Skip to content",
     loading: "Loading…",
+    code: "Code",
+    table: "Table",
   },
 } as const;
 

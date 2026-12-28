@@ -32,7 +32,7 @@
 | **Auth**     | Firebase Authentication (email / password)                          |
 | **Blog**     | react-markdown + remark-gfm + rehype-prism-plus                     |
 | **Testing**  | Vitest + React Testing Library                                      |
-| **PWA**      | vite-plugin-pwa (Workbox generateSW)                                |
+| **PWA**      | Own service worker (`server/sw.js`), no Workbox                     |
 | **CI/CD**    | GitHub Actions → Firebase Hosting                                   |
 
 ## Requirements
@@ -85,12 +85,24 @@ VITE_FIREBASE_APP_ID=<app-id>
 | `npm run format`        | Format code with Prettier                 |
 | `npm run deploy`        | Deploy `dist/` to Firebase Hosting        |
 
+## For AI agents
+
+The site has a public, read-only [MCP](https://modelcontextprotocol.io) server:
+
+```bash
+claude mcp add --transport http lucferbux https://lucferbux.dev/mcp
+```
+
+It can search and read the articles, and list news, projects, experience and teaching. Agents
+without MCP can start at [`/llms.txt`](https://lucferbux.dev/llms.txt), which links every article as
+Markdown.
+
 ## Project Structure
 
 ```
 src/
 ├── main.tsx                  # React entry point
-├── App.tsx                   # Root (HelmetProvider + BrowserRouter)
+├── App.tsx                   # Root (BrowserRouter)
 ├── routes.tsx                # All route definitions
 ├── firebase.ts               # Firebase init (modular SDK)
 ├── components/
@@ -146,8 +158,7 @@ tests/
 ### PWA
 
 - Installable on mobile and desktop
-- Offline-capable with Workbox service worker
-- Runtime caching: NetworkFirst for Firestore API, CacheFirst for images/fonts
+- Opens offline: `server/sw.js` stores the site at install, and images and diagram code on first use
 
 ### Dark Mode
 

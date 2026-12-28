@@ -19,3 +19,4 @@ src/content
 # Spec Kit scaffolding, not authored here
 .specify
 specs
+dist-e2e

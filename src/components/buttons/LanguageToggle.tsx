@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
 import { useTranslation } from "../../i18n/LanguageContext";
 import { LOCALES, LOCALE_LABEL, type Locale } from "../../i18n/locales";
 
@@ -19,7 +19,7 @@ export default function LanguageToggle({ className }: { className?: string }) {
     <div
       role="group"
       aria-label={m.a11y.languageGroup}
-      className={clsx(
+      className={cx(
         "flex items-center overflow-hidden rounded-full border border-white/30",
         className
       )}
@@ -32,9 +32,10 @@ export default function LanguageToggle({ className }: { className?: string }) {
             type="button"
             lang={option}
             aria-pressed={active}
-            aria-label={m.a11y[SWITCH_LABEL[option]]}
+            // Starts with the visible text, so voice control can target it.
+            aria-label={`${LOCALE_LABEL[option]}: ${m.a11y[SWITCH_LABEL[option]]}`}
             onClick={() => setLocale(option)}
-            className={clsx(
+            className={cx(
               "min-h-[32px] min-w-[40px] px-2 text-[13px] font-semibold transition",
               active
                 ? "bg-white/90 text-black"

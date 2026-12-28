@@ -42,6 +42,7 @@ export default function Header() {
               key={item.key}
               active={item.key === active}
               collapse
+              onGold={active === "home"}
             />
           ))}
         </div>

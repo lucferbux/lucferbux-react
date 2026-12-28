@@ -1,13 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 
-const LOCAL_KEY = resolve(process.cwd(), "scripts/serviceAccount.json");
-const ADC_PATH = join(
-  homedir(),
-  ".config/gcloud/application_default_credentials.json"
-);
+// Outside the repository, so no commit, archive, build or agent working in it
+// can pick the key up.
+const KEY_PATH = join(homedir(), ".config/lucferbux/serviceAccount.json");
 
 /**
  * Initialise the Admin SDK.
@@ -16,7 +20,10 @@ const ADC_PATH = join(
  *  1. `FIRESTORE_EMULATOR_HOST` — no credentials needed at all, which is how
  *     the seed can be rehearsed end to end before anyone hands over a key;
  *  2. `GOOGLE_APPLICATION_CREDENTIALS`;
- *  3. `scripts/serviceAccount.json` (gitignored).
+ *  3. `~/.config/lucferbux/serviceAccount.json`, readable only by its owner.
+ *
+ * gcloud's default credentials are not used on their own: they are global to
+ * the machine and may belong to a different (work) account.
  */
 export function initAdmin({ projectId } = {}) {
   if (getApps().length > 0) return getApps()[0];
@@ -35,8 +42,8 @@ export function initAdmin({ projectId } = {}) {
     return initializeApp({ projectId: resolvedProjectId });
   }
 
-  if (existsSync(LOCAL_KEY)) {
-    const key = JSON.parse(readFileSync(LOCAL_KEY, "utf8"));
+  if (existsSync(KEY_PATH)) {
+    const key = readPrivateKey();
     return initializeApp({
       credential: cert(key),
       projectId: key.project_id ?? resolvedProjectId,
@@ -44,25 +51,29 @@ export function initAdmin({ projectId } = {}) {
     });
   }
 
-  // Application Default Credentials, as left by `gcloud auth application-default
-  // login`. This is usually already present on a machine that administers the
-  // project, so no service-account key needs to be downloaded or stored.
-  if (existsSync(ADC_PATH)) {
-    return initializeApp({
-      projectId: resolvedProjectId,
-      storageBucket: `${resolvedProjectId}.appspot.com`,
-    });
-  }
-
   throw new Error(
     [
       "No Firebase credentials found. Use one of:",
       "  • FIRESTORE_EMULATOR_HOST=localhost:8080  (no credentials needed)",
-      "  • gcloud auth application-default login",
       "  • GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json",
-      "  • place a service account key at scripts/serviceAccount.json",
+      `  • a service account key at ${KEY_PATH} (chmod 600)`,
     ].join("\n")
   );
+}
+
+/** Checks and reads through one descriptor, so both see the same file. */
+function readPrivateKey() {
+  const file = openSync(KEY_PATH, "r");
+  try {
+    if (fstatSync(file).mode & 0o077) {
+      throw new Error(
+        `Other users can read ${KEY_PATH}. Run: chmod 600 ${KEY_PATH}`
+      );
+    }
+    return JSON.parse(readFileSync(file, "utf8"));
+  } finally {
+    closeSync(file);
+  }
 }
 
 function readProjectIdFromRc() {

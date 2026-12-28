@@ -33,16 +33,50 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  osv:
+  # A PR fails only on vulnerabilities it introduces; `main` and the weekly run
+  # scan the whole tree. Scanning the whole tree on PRs as well deadlocks
+  # Dependabot as soon as two packages have an advisory: each PR fixes one,
+  # fails on the other, and none of them can ever merge.
+  #
+  # Both jobs share one name so that `main` can require a single check,
+  # "OSV-Scanner / osv-scan", whichever of them ran.
+  osv-pr:
     name: OSV-Scanner
+    if: github.event_name == 'pull_request'
     permissions:
       actions: read
       contents: read
       security-events: write
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
     with:
       scan-args: |-
         --lockfile=package-lock.json
+
+  osv:
+    name: OSV-Scanner
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+    with:
+      scan-args: |-
+        --lockfile=package-lock.json
+
+  npm-audit:
+    name: npm audit
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm audit --package-lock-only --audit-level=moderate
 
   dependency-review:
     name: Dependency review

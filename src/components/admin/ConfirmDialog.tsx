@@ -72,7 +72,7 @@ export default function ConfirmDialog({
             ref={confirmRef}
             type="button"
             onClick={onConfirm}
-            className="admin-btn admin-btn-danger !bg-[var(--color-danger)] !text-white hover:!bg-[var(--color-danger-strong)]"
+            className="admin-btn admin-btn-danger !bg-[var(--color-danger)] !text-[var(--color-on-danger)] hover:!bg-[var(--color-danger-strong)]"
           >
             {t.confirm}
           </button>

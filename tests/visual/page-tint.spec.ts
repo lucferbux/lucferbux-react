@@ -161,8 +161,7 @@ test.describe("page tint", () => {
     await page.goto("/en/news", { waitUntil: "domcontentloaded" });
     await settle(page, "text=Latest News");
 
-    // On React 19, Helmet lets React hoist real <meta> elements, which carry
-    // no `data-rh` marker. The page's pair follows the two static ones in
+    // React hoists the page's pair into <head>, after the two static ones in
     // index.html.
     const metas = await page.evaluate(() =>
       Array.from(document.querySelectorAll('meta[name="theme-color"]'))

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
 
 interface FadeImageProps {
   src: string;
@@ -41,7 +41,7 @@ export default function FadeImage({
 
   return (
     <div
-      className={clsx(
+      className={cx(
         wrapperClassName,
         !settled && "skeleton",
         !settled && pendingClassName
@@ -53,7 +53,7 @@ export default function FadeImage({
         alt={alt}
         onLoad={() => setSettled(true)}
         onError={() => setSettled(true)}
-        className={clsx(
+        className={cx(
           "transition-opacity duration-300",
           settled ? "opacity-100" : "opacity-0",
           className

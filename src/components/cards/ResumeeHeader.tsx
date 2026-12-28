@@ -31,16 +31,16 @@ export default function ResumeeHeader({
       <div className="mx-auto grid w-[200px] gap-2.5 text-center">
         <img
           src="/images/avatars/avatar-lucas.png"
-          alt="Profile Avatar"
+          alt=""
           className="motion-glass mx-auto h-[88px] w-[88px] rounded-full ring-2 ring-white/40 group-hover:scale-[1.04] group-hover:ring-white/70"
         />
-        <p className="m-0 text-[24px] font-bold leading-[29px] text-white">
+        <p className="m-0 text-[24px] font-bold leading-[29px] text-on-primary">
           {title}
         </p>
-        <p className="m-0 text-[13px] font-semibold uppercase leading-[130%] text-white/70">
+        <p className="m-0 text-[13px] font-semibold uppercase leading-[130%] text-on-primary/90">
           {caption}
         </p>
-        <p className="m-0 line-clamp-2 text-[13px] font-normal leading-[130%] text-white/70">
+        <p className="m-0 line-clamp-2 text-[13px] font-normal leading-[130%] text-on-primary/90">
           {description}
         </p>
       </div>

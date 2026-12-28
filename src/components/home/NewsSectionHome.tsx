@@ -35,7 +35,7 @@ export default function NewsSectionHome() {
           iconButton="courses"
           textButton={info.button}
           linkButton="news"
-          darkColor={true}
+          onBrightWave
         />
         {/* The section is a fixed-height box drawn around its waves, so it
             stays mounted while loading and only the cards are placeholders. */}

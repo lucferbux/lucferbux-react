@@ -20,6 +20,13 @@ export const ROUTES: VisualRoute[] = [
   { name: "posts", path: "/en/posts", ready: "text=Tech Posts" },
   { name: "projects", path: "/en/projects", ready: "text=Explore Projects" },
   { name: "blog-post", path: "/en/blog/react-solid", ready: "text=SOLID" },
+  // Code, a table, callouts and diagrams, all below the fold of the one above.
+  {
+    name: "article",
+    path: "/en/blog/mcp-vs-a2a",
+    ready: "[data-diagram]",
+    fullPage: true,
+  },
   {
     name: "teaching",
     path: "/en/teaching",

@@ -79,7 +79,7 @@ export default function Dashboard() {
             {t.heading}
           </h1>
           {user?.email && (
-            <p className="mt-1 text-[14px] text-white/75">
+            <p className="mt-1 text-[14px] font-medium text-black/85 dark:text-white/90">
               {t.signedInAs} {user.email}
             </p>
           )}
@@ -87,7 +87,7 @@ export default function Dashboard() {
         <button
           type="button"
           onClick={() => void signOut()}
-          className="admin-btn admin-btn-danger bg-white/90 hover:bg-[var(--color-danger)]"
+          className="admin-btn admin-btn-danger bg-[var(--color-admin-surface)] hover:bg-[var(--color-danger)]"
         >
           {t.signOut}
         </button>

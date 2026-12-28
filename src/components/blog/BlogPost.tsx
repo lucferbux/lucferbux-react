@@ -1,5 +1,6 @@
 import ReactMarkdown from "react-markdown";
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
+import ScrollRegion from "../common/ScrollRegion";
 import CodeBlock from "./CodeBlock";
 import Mermaid from "./Mermaid";
 import Steps from "./Steps";
@@ -13,7 +14,7 @@ import rehypePrismPlus from "rehype-prism-plus";
 import CodePenEmbed from "./CodePenEmbed";
 import WaveBody from "../backgrounds/WaveBody";
 import type { Components } from "react-markdown";
-import { useMemo } from "react";
+import { Children, isValidElement, useMemo } from "react";
 import type { ReactNode, ReactElement } from "react";
 import "../../styles/blog.css";
 import { useTranslation, type Messages } from "../../i18n/LanguageContext";
@@ -30,34 +31,26 @@ interface BlogPostProps {
   notice?: string;
 }
 
-/** Detects if a paragraph's only child is a CodePen link and renders an embed. */
+const CODEPEN = /^https?:\/\/(www\.)?codepen\.io\/.+\/pen\/.+$/;
+
+/**
+ * The CodePen URL when it is all a paragraph contains, so it can be embedded.
+ *
+ * remark-gfm autolinks a bare URL, so what arrives is one `<a>`. react-markdown
+ * passes a lone child as itself and several as an array; `Children.toArray`
+ * covers both. Checking only for an array left every embed as a plain link.
+ */
 function isCodePenUrl(children: ReactNode): string | null {
-  // react-markdown wraps bare URLs in <a> tags via remark-gfm autolinks
-  // Check if the only child is a string that is a codepen URL
-  if (typeof children === "string") {
-    const trimmed = children.trim();
-    if (trimmed.match(/^https?:\/\/(www\.)?codepen\.io\/.+\/pen\/.+$/)) {
-      return trimmed;
-    }
-  }
-
-  // Check if children is an array with a single <a> element pointing to codepen
-  if (Array.isArray(children) && children.length === 1) {
-    const child = children[0];
-    if (
-      child &&
-      typeof child === "object" &&
-      "props" in (child as ReactElement)
-    ) {
-      const el = child as ReactElement<{ href?: string; children?: ReactNode }>;
-      const href = el.props?.href;
-      if (href && href.match(/^https?:\/\/(www\.)?codepen\.io\/.+\/pen\/.+$/)) {
-        return href;
-      }
-    }
-  }
-
-  return null;
+  const nodes = Children.toArray(children);
+  if (nodes.length !== 1) return null;
+  const [child] = nodes;
+  const url =
+    typeof child === "string"
+      ? child.trim()
+      : isValidElement<{ href?: string }>(child)
+        ? child.props.href
+        : undefined;
+  return url && CODEPEN.test(url) ? url : null;
 }
 
 /** Plain text of rendered children, for heading anchors. */
@@ -159,9 +152,7 @@ const makeComponents = (
     );
   },
   ul({ children, className }) {
-    return (
-      <ul className={clsx("list-blog-unordered", className)}>{children}</ul>
-    );
+    return <ul className={cx("list-blog-unordered", className)}>{children}</ul>;
   },
   ol({ children, start }) {
     return (
@@ -171,7 +162,7 @@ const makeComponents = (
     );
   },
   li({ children, className }) {
-    return <li className={clsx("list-item", className)}>{children}</li>;
+    return <li className={cx("list-item", className)}>{children}</li>;
   },
   img({ src, alt, title }) {
     // `![alt](src "Caption")` — the title becomes a visible caption.
@@ -205,9 +196,17 @@ const makeComponents = (
   },
   table({ children }) {
     return (
-      <div className="table-blog">
+      <ScrollRegion className="table-blog" label={m.a11y.table}>
         <table>{children}</table>
-      </div>
+      </ScrollRegion>
+    );
+  },
+  // The empty corner of a comparison table labels nothing, so it is no header.
+  th({ children, style }) {
+    return children ? (
+      <th style={style}>{children}</th>
+    ) : (
+      <td className="table-blog-corner" />
     );
   },
   hr() {
@@ -257,19 +256,19 @@ export default function BlogPost({
             dictionaries, just never rendered. */}
         <Link
           to={localePath("/posts")}
-          className="motion-glass mb-6 inline-flex items-center gap-2 rounded-full border border-black/10 bg-black/[0.06] px-4 py-2 text-[14px] font-semibold !text-black no-underline hover:bg-black/12 dark:border-white/15 dark:bg-white/10 dark:!text-white dark:hover:bg-white/20"
+          className="motion-glass mb-6 inline-flex items-center gap-2 rounded-full border border-black/10 bg-white/30 px-4 py-2 text-[14px] font-semibold !text-black no-underline hover:bg-white/45 dark:border-white/15 dark:bg-white/10 dark:!text-white dark:hover:bg-white/20"
         >
           <span aria-hidden="true">&larr;</span>
           {m.blog.backToPosts}
         </Link>
         <h1 className="title-blog">{title}</h1>
-        <p className="paragraph-blog mb-4 opacity-70">
+        <p className="paragraph-blog mb-4 text-black dark:text-white/85">
           {formatDate(date, locale)}
         </p>
         {notice && (
           <p
             role="note"
-            className="mb-6 rounded-lg border border-black/10 bg-black/5 px-4 py-3 text-[15px] text-black/70 dark:border-white/15 dark:bg-white/10 dark:text-white/70"
+            className="mb-6 rounded-lg border border-black/10 bg-white/40 px-4 py-3 text-[15px] text-black/85 dark:border-white/15 dark:bg-white/10 dark:text-white/85"
           >
             {notice}
           </p>

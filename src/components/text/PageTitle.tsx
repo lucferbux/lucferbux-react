@@ -16,7 +16,7 @@ export default function PageTitle({ title, description }: PageTitleProps) {
       <h1 className="text-[40px] leading-[1.1] font-bold tracking-[-0.02em] text-white max-md:text-[34px] max-[350px]:text-[30px]">
         {title}
       </h1>
-      <p className="max-w-[440px] text-[17px] leading-[1.35] font-normal text-white/85">
+      <p className="max-w-[440px] text-[17px] leading-[1.35] font-normal text-white">
         {description}
       </p>
     </div>

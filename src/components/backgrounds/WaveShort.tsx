@@ -13,7 +13,7 @@ export default function WaveShort() {
         {/* Bottom wave */}
         <img
           src="/images/waves/hero-wave3.svg"
-          alt="Short Wave"
+          alt=""
           className="hero-wave3 absolute top-[225px] max-w-none 3xl:w-full"
         />
       </div>

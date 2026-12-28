@@ -4,8 +4,12 @@ name: Dependabot auto-merge
 # turns on auto-merge. GitHub then merges each one only once every required
 # check on `main` has passed, so a broken update simply stays open.
 #
-# Majors are left for a person: they are where breaking changes live (eslint 10
-# needed plugins that did not support it yet). The workflow says so on the PR.
+# A major update gets the same treatment when it fixes a high or critical
+# advisory: the new version is affected by fewer than the installed one. The
+# required checks draw every page and compare it with `main`, so an update that
+# breaks or changes the site stays open. Any other major waits for a person: that
+# is where breaking changes live (eslint 10 needed plugins that did not support
+# it yet). The workflow says so on the PR.
 #
 # Conflicts need nothing from here: Dependabot rebases its own PRs when they
 # conflict, as long as nobody else has pushed to the branch. Merging to `main`
@@ -27,8 +31,41 @@ jobs:
       - id: metadata
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
 
+      - name: Does every major here fix a serious vulnerability?
+        id: majors
+        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPENDENCIES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+        run: |
+          # How many high or critical advisories affect this exact version.
+          serious() {
+            gh api -X GET /advisories -f ecosystem="$1" -f affects="$2@$3" -f per_page=100 \
+              --jq '[.[] | select(.severity == "high" or .severity == "critical")] | length'
+          }
+          fixes=true
+          while IFS=$'\t' read -r ecosystem name from to; do
+            case "$ecosystem" in
+              npm_and_yarn) ecosystem=npm ;;
+              github_actions) ecosystem=actions ;;
+            esac
+            # An unknown version proves nothing, so it waits for a person.
+            if [ "$from" = "-" ] || [ "$to" = "-" ]; then fixes=false; break; fi
+            before=$(serious "$ecosystem" "$name" "$from")
+            after=$(serious "$ecosystem" "$name" "$to")
+            echo "$name $from: $before serious, $to: $after"
+            if [ "$after" -ge "$before" ]; then fixes=false; break; fi
+          done < <(jq -r '.[]
+            | select(.updateType == "version-update:semver-major")
+            | [.packageEcosystem, .dependencyName, .prevVersion, .newVersion]
+            | map(if . == null or . == "" then "-" else . end)
+            | @tsv' <<< "$DEPENDENCIES")
+          echo "fix-vulnerability=$fixes" >> "$GITHUB_OUTPUT"
+
       - name: Approve and enable auto-merge
-        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        if: >-
+          steps.metadata.outputs.update-type != 'version-update:semver-major' ||
+          steps.majors.outputs.fix-vulnerability == 'true'
         env:
           PR: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -37,8 +74,10 @@ jobs:
           gh pr review "$PR" --approve --body "Auto-approved: ${UPDATE#version-update:}. It merges once the required checks pass."
           gh pr merge "$PR" --auto --squash
 
-      - name: Leave majors for review
-        if: steps.metadata.outputs.update-type == 'version-update:semver-major'
+      - name: Leave other majors for review
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-major' &&
+          steps.majors.outputs.fix-vulnerability != 'true'
         env:
           PR: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
 import { Project } from "../../data/model/project";
 import { useTranslation } from "../../i18n/LanguageContext";
 import { localizedField } from "../../i18n/localized";
@@ -28,6 +28,9 @@ export default function ProjectCard({
 }: ProjectCardProps) {
   const { locale } = useTranslation();
   const compact = variant === "compact";
+  // On the landing page the section already has an `h2`; on the projects page
+  // only the `h1` is above.
+  const Heading = compact ? "h3" : "h2";
 
   const links = project.links ?? [];
   const tags = toTagArray(project.tags);
@@ -41,13 +44,13 @@ export default function ProjectCard({
     // anchor cannot contain anchors. The title uses a stretched link so the
     // whole card is still one click target.
     <div
-      className={clsx(
+      className={cx(
         "group relative h-full",
         compact && "w-[280px] max-md:w-full max-md:max-w-[450px]"
       )}
     >
       <div
-        className={clsx(
+        className={cx(
           "glass-panel motion-glass relative flex h-full animate-[fadein_0.4s] flex-col overflow-hidden text-left",
           project.link && "group-hover:scale-[1.02] group-active:scale-[1.005]",
           compact && "h-[433px] max-md:h-[380px]"
@@ -57,7 +60,7 @@ export default function ProjectCard({
           title={localizedField(project, "title", "en")}
           tags={tags}
           image={project.image}
-          className={clsx(
+          className={cx(
             "w-full shrink-0",
             compact
               ? "aspect-video max-md:aspect-auto max-md:h-[150px]"
@@ -66,14 +69,14 @@ export default function ProjectCard({
         >
           <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
             {captionText ? (
-              <span className={clsx(chip, "bg-white/85 text-black uppercase")}>
+              <span className={cx(chip, "bg-white/85 text-black uppercase")}>
                 {captionText}
               </span>
             ) : (
               <span />
             )}
             {project.version && (
-              <span className={clsx(chip, "bg-black/40 text-white")}>
+              <span className={cx(chip, "bg-black/40 text-white")}>
                 {project.version}
               </span>
             )}
@@ -81,7 +84,7 @@ export default function ProjectCard({
         </ProjectCover>
 
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-5 max-md:p-4">
-          <div className="flex h-4 items-center justify-between text-black/55 dark:text-white/60">
+          <div className="flex h-4 items-center justify-between text-black/70 dark:text-white/70">
             <p className="text-[12px] leading-none font-semibold tracking-wide uppercase">
               {year}
             </p>
@@ -101,7 +104,7 @@ export default function ProjectCard({
               </svg>
             )}
           </div>
-          <h3 className="line-clamp-2 text-[22px] leading-[1.2] font-bold text-black dark:text-white">
+          <Heading className="line-clamp-2 text-[22px] leading-[1.2] font-bold text-black dark:text-white">
             {project.link ? (
               <a
                 href={safeHref(project.link)}
@@ -114,9 +117,9 @@ export default function ProjectCard({
             ) : (
               title
             )}
-          </h3>
+          </Heading>
           <p
-            className={clsx(
+            className={cx(
               "text-[15px] leading-[1.45] font-normal text-black/70 dark:text-white/75",
               "line-clamp-4",
               compact && "max-md:line-clamp-3"
@@ -147,7 +150,7 @@ export default function ProjectCard({
                 {shownTags.map((tag) => (
                   <li
                     key={tag}
-                    className={clsx(
+                    className={cx(
                       chip,
                       "bg-black/[0.07] text-black/65 dark:bg-white/10 dark:text-white/75"
                     )}
@@ -158,9 +161,10 @@ export default function ProjectCard({
                 {hiddenTags.length > 0 && (
                   <li
                     title={hiddenTags.join(", ")}
-                    className={clsx(chip, "text-black/50 dark:text-white/55")}
+                    className={cx(chip, "text-black/65 dark:text-white/65")}
                   >
-                    +{hiddenTags.length}
+                    <span aria-hidden="true">+{hiddenTags.length}</span>
+                    <span className="sr-only">{hiddenTags.join(", ")}</span>
                   </li>
                 )}
               </ul>

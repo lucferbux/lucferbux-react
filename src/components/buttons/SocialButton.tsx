@@ -26,11 +26,11 @@ export default function SocialButton({ icon, link }: SocialButtonProps) {
         <img
           src={`/images/icons/${icon}.svg`}
           className="h-[29px] w-[29px] transition-transform duration-600 ease-[cubic-bezier(0.075,0.82,0.165,1)] group-hover:scale-120 group-active:scale-110"
-          alt="Logo Social Button"
+          alt={icon}
         />
         <img
           src="/images/icons/icon-ring.svg"
-          alt="Decorative Ring"
+          alt=""
           className="absolute top-1/2 left-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 transition-transform duration-600 ease-[cubic-bezier(0.075,0.82,0.165,1)] group-hover:rotate-[30deg] group-hover:scale-120 group-active:rotate-[10deg] group-active:scale-110"
         />
       </div>

@@ -20,13 +20,15 @@ service firebase.storage {
 
     match /images/{collection}/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && isRasterImageUnder5MB();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin() && isRasterImageUnder5MB();
     }
 
     // Generated post banners, uploaded by scripts/upload-banners.
     match /banners/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && isRasterImageUnder5MB();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin() && isRasterImageUnder5MB();
     }
 
     match /{allPaths=**} {

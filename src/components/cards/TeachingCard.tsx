@@ -55,7 +55,7 @@ export default function TeachingCard({ course }: TeachingCardProps) {
           className="motion-glass group-hover:scale-105"
         />
         <div className="min-w-0">
-          <h3 className="text-[22px] leading-[1.2] font-bold break-words text-black max-xs:text-[18px] dark:text-white">
+          <h2 className="text-[22px] leading-[1.2] font-bold break-words text-black max-xs:text-[18px] dark:text-white">
             {primary ? (
               <a
                 href={safeHref(primary)}
@@ -70,7 +70,7 @@ export default function TeachingCard({ course }: TeachingCardProps) {
             ) : (
               localizedField(course, "title", locale)
             )}
-          </h3>
+          </h2>
           <p className="mt-1 text-[13px] font-semibold text-black/60 uppercase dark:text-white/70">
             {localizedField(course, "institution", locale)} · {course.period}
           </p>

@@ -4,7 +4,7 @@ import { Post } from "../../data/model/post";
 import { Project } from "../../data/model/project";
 import ProjectCard from "../cards/ProjectCard";
 import WavePostHome from "../backgrounds/WavePostHome";
-import Tilt from "react-parallax-tilt";
+import Tilt from "../animations/Tilt";
 import PostCard from "../cards/PostCard";
 import CardSkeleton from "../cards/CardSkeleton";
 import ErrorFallback from "../common/ErrorFallback";
@@ -63,7 +63,7 @@ export default function PostsProjectSection() {
             title={infoProject.title}
             description={infoProject.description}
             displayButton={true}
-            darkColor={true}
+            onBrightWave
             iconButton="code"
             textButton={infoProject.button}
             linkButton="projects"
@@ -116,7 +116,7 @@ export default function PostsProjectSection() {
             </div>
           )}
           {posts?.map((postEntry, index) => (
-            <Tilt tiltMaxAngleX={5} tiltMaxAngleY={5} key={index}>
+            <Tilt key={index}>
               <PostCard post={postEntry} />
             </Tilt>
           ))}

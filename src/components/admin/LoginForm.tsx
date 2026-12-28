@@ -35,7 +35,7 @@ export default function LoginForm() {
   };
 
   return (
-    <div className="relative min-h-[60vh]">
+    <main className="relative min-h-[60vh]">
       <WaveShort />
       <div className="relative z-10 flex min-h-[60vh] items-center justify-center px-4">
         <form
@@ -103,6 +103,6 @@ export default function LoginForm() {
           </button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

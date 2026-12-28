@@ -1,5 +1,5 @@
 import FadeImage from "../common/FadeImage";
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
 import { Link } from "react-router";
 import { Post } from "../../data/model/post";
 import { useTranslation } from "../../i18n/LanguageContext";
@@ -10,12 +10,13 @@ import { formatDate, type DateLike } from "../../i18n/formatDate";
 
 interface PostCardProps {
   post: Post;
-  /** Fill the grid column instead of stopping at 500px. */
+  /** On the posts page: fill the grid column, and head the card with an `h2`. */
   fill?: boolean;
 }
 
 export default function PostCard({ post, fill }: PostCardProps) {
   const { locale } = useTranslation();
+  const Heading = fill ? "h2" : "h3";
   const localePath = useLocalePath();
 
   const date = formatDate(post.date as DateLike, locale);
@@ -27,7 +28,7 @@ export default function PostCard({ post, fill }: PostCardProps) {
     // the banner is a background layer and the text is in normal flow, so the
     // card is exactly as tall as its content.
     <div
-      className={clsx(
+      className={cx(
         "group glass-panel relative flex h-full min-h-[200px] min-w-[200px] animate-[fadein_0.4s] flex-col gap-4 overflow-hidden p-6 text-black max-[520px]:p-5 dark:text-white",
         !fill && "max-w-[500px]"
       )}
@@ -53,9 +54,9 @@ export default function PostCard({ post, fill }: PostCardProps) {
         <div className="absolute inset-0 bg-[rgb(226_232_240/40%)] dark:bg-black/45" />
       </div>
 
-      <h3 className="text-[30px] leading-[1.15] font-bold break-words max-[520px]:text-[22px] max-[350px]:text-[18px]">
+      <Heading className="text-[30px] leading-[1.15] font-bold break-words max-[520px]:text-[22px] max-[350px]:text-[18px]">
         {localizedField(post, "title", locale)}
-      </h3>
+      </Heading>
 
       <p className="text-[17px] leading-[140%] font-medium break-words text-black/75 max-[520px]:text-[14px] dark:text-white/80">
         {localizedField(post, "description", locale)}
@@ -64,7 +65,7 @@ export default function PostCard({ post, fill }: PostCardProps) {
       {date && (
         <p
           dir="ltr"
-          className="mt-auto text-[13px] font-semibold text-black/55 uppercase dark:text-white/60"
+          className="mt-auto text-[13px] font-semibold text-black/80 uppercase dark:text-white/75"
         >
           {date}
         </p>

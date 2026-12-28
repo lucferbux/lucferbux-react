@@ -23,6 +23,7 @@ vi.mock("@/firebase", () => ({
   app: {},
 }));
 
+import en from "@/i18n/messages/en";
 import HomePage from "@/pages/HomePage";
 import { renderWithProviders } from "../helpers/render";
 
@@ -42,17 +43,14 @@ describe("HomePage", () => {
     );
   });
 
-  it("renders without crashing", () => {
-    const { container } = renderPage();
-    expect(container).toBeTruthy();
-  });
-
-  it("renders the hero section with typewriter text area", () => {
+  it("introduces Lucas, for screen readers too, and links his profiles", () => {
     renderPage();
-    // HeroSection has social buttons and typewriter
-    // Verify the page structure exists
-    const container = document.querySelector("section, div");
-    expect(container).toBeTruthy();
+    const heading = screen.getByRole("heading", { level: 1 });
+    // The animated text is aria-hidden, so the name must not depend on it.
+    expect(heading).toHaveAccessibleName(new RegExp(en.hero.roles[0]));
+    for (const name of [/instagram/i, /linkedin/i, /github/i]) {
+      expect(screen.getAllByRole("link", { name }).length).toBeGreaterThan(0);
+    }
   });
 
   it("renders section titles", async () => {
@@ -88,7 +86,7 @@ describe("HomePage", () => {
 
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText("Latest News")).toBeInTheDocument();
+      expect(screen.getAllByText("Test News EN").length).toBeGreaterThan(0);
     });
   });
 });

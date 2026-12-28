@@ -10,6 +10,7 @@ export default tseslint.config(
   {
     ignores: [
       "dist",
+      "dist-e2e",
       "public",
       "coverage",
       "node_modules",
@@ -72,6 +73,12 @@ export default tseslint.config(
   {
     files: ["tests/**/*.{ts,tsx}"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["server/sw.js"],
+    languageOptions: {
+      globals: { ...globals.serviceworker, __PRECACHE__: "readonly" },
+    },
   },
   {
     files: ["scripts/**/*.{ts,mjs}", "*.config.{ts,js}"],

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Personal website and PWA for `lucferbux.dev` — Vite + React 18 + TypeScript + Tailwind v4,
+Personal website and PWA for `lucferbux.dev` — Vite + React 19 + TypeScript + Tailwind v4,
 backed by Cloud Firestore, deployed to Netlify.
 
 All project guidance lives in one place so the two files can't drift:

@@ -6,28 +6,35 @@
   "version": "2.0.0",
   "author": "Lucas Fernandez <lucasfernandezaragon@gmail.com>",
   "dependencies": {
-    "clsx": "^2.1.1",
+    "@mermaid-js/diagram-class": "13.0.0",
+    "@mermaid-js/diagram-flowchart": "13.0.0",
+    "@mermaid-js/diagram-quadrant": "13.0.0",
+    "@mermaid-js/diagram-sequence": "13.0.0",
+    "@mermaid-js/diagram-state": "13.0.0",
+    "@mermaid-js/diagram-timeline": "13.0.0",
+    "@mermaid-js/mermaid-base": "13.0.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "firebase": "^13.1.0",
-    "mermaid": "^12.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-helmet-async": "^3.0.0",
     "react-markdown": "^10.1.0",
-    "react-parallax-tilt": "^1.7.349",
     "react-router": "^8.5.0",
     "rehype-prism-plus": "^2.0.2",
     "remark-gfm": "^4.0.1",
-    "typewriter-effect": "^3.3.0"
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=24.12.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",
     "@types/node": "^24.19.2",
@@ -42,13 +49,12 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "firebase-admin": "^14.5.0",
     "globals": "^17.13.0",
-    "jsdom": "^30.1.3",
+    "jsdom": "^31.3.0",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.0",
     "vite": "^8.3.5",
-    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.5"
   },
   "keywords": [
@@ -78,7 +84,10 @@
     "type-check": "tsc --noEmit",
     "visual": "playwright test",
     "visual:baseline": "playwright test --update-snapshots",
-    "visual:report": "playwright show-report"
+    "visual:report": "playwright show-report",
+    "test:rules": "firebase emulators:exec --project demo-rules --only firestore,storage \"vitest run --config vitest.rules.config.ts\"",
+    "test:e2e": "playwright test --config playwright.e2e.config.ts",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "repository": {
     "type": "git",
@@ -88,7 +97,6 @@
     "@firebase/firestore": {
       "@grpc/grpc-js": "^1.14.6"
     },
-    "glob@>=9.0.0 <14.0.2": "14.0.3",
     "minimatch@>=7.0.0 <11.0.1": "11.0.4"
   },
   "packageManager": "npm@11.8.0+sha512.9f5f6c25e5be44629d907a3c482739c614b090a8505057d9685cd273e12c6172e34aa215d2d97bd9a0d8415bb356f7eb6f2b06c1d690b0d2cdcb9f09d7410149",

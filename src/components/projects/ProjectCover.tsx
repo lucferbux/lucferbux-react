@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
 import FadeImage from "../common/FadeImage";
 import { coverSpec, type CoverMotif } from "./coverSpec";
 
@@ -85,7 +85,7 @@ export default function ProjectCover({
 }: ProjectCoverProps) {
   if (image) {
     return (
-      <div className={clsx("relative overflow-hidden", className)}>
+      <div className={cx("relative overflow-hidden", className)}>
         <FadeImage
           src={image}
           wrapperClassName="absolute inset-0"
@@ -107,7 +107,7 @@ export default function ProjectCover({
 
   return (
     <div
-      className={clsx("relative overflow-hidden", className)}
+      className={cx("relative overflow-hidden", className)}
       style={{ backgroundImage }}
     >
       {/* Calms the palette so white chips and the drawing read on every

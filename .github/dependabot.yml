@@ -13,7 +13,12 @@ updates:
     groups:
       # One PR for the routine minor/patch churn instead of a dozen.
       minor-and-patch:
+        applies-to: version-updates
         update-types: ["minor", "patch"]
+      # Likewise one PR for every open advisory, transitive packages included.
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
     # Majors that cannot land yet, so their PRs don't sit open failing. Remove
     # an entry once its blocker is gone. This also holds back a security fix
     # that only ships as a new major of one of these; all four are dev tools,

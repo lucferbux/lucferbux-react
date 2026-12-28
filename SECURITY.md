@@ -11,6 +11,7 @@ Do not open a public issue for a vulnerability. You should get a reply within a 
 ## Scope
 
 - The site at <https://lucferbux.dev> and the code in this repository.
+- The MCP server at <https://lucferbux.dev/mcp> (`server/`). It is public, read-only and holds no credentials.
 - The Firestore and Storage security rules (`firestore.rules`, `storage.rules`).
 
 The Firebase web config in the built bundle (API key, project ID, …) is public by design
