@@ -68,6 +68,11 @@
 # Markdown copies of the articles, for agents. Search engines should index the
 # article page instead.
 [[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"
+
+[[headers]]
   for = "/md/*"
   [headers.values]
     Content-Type = "text/markdown; charset=utf-8"

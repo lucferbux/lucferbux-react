@@ -1,4 +1,10 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
@@ -37,12 +43,7 @@ export function initAdmin({ projectId } = {}) {
   }
 
   if (existsSync(KEY_PATH)) {
-    if (statSync(KEY_PATH).mode & 0o077) {
-      throw new Error(
-        `Other users can read ${KEY_PATH}. Run: chmod 600 ${KEY_PATH}`
-      );
-    }
-    const key = JSON.parse(readFileSync(KEY_PATH, "utf8"));
+    const key = readPrivateKey();
     return initializeApp({
       credential: cert(key),
       projectId: key.project_id ?? resolvedProjectId,
@@ -58,6 +59,21 @@ export function initAdmin({ projectId } = {}) {
       `  • a service account key at ${KEY_PATH} (chmod 600)`,
     ].join("\n")
   );
+}
+
+/** Checks and reads through one descriptor, so both see the same file. */
+function readPrivateKey() {
+  const file = openSync(KEY_PATH, "r");
+  try {
+    if (fstatSync(file).mode & 0o077) {
+      throw new Error(
+        `Other users can read ${KEY_PATH}. Run: chmod 600 ${KEY_PATH}`
+      );
+    }
+    return JSON.parse(readFileSync(file, "utf8"));
+  } finally {
+    closeSync(file);
+  }
 }
 
 function readProjectIdFromRc() {

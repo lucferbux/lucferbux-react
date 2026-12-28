@@ -24,7 +24,7 @@ function collectProblems(page: Page): string[] {
  * with a count.
  */
 const stubCounts = (page: Page) =>
-  page.route(/firestore\.googleapis\.com/, (route) =>
+  page.route(/^https:\/\/firestore\.googleapis\.com\//, (route) =>
     route.fulfill({
       json: [
         {
