@@ -90,7 +90,7 @@ VITE_FIREBASE_APP_ID=<app-id>
 ```
 src/
 ├── main.tsx                  # React entry point
-├── App.tsx                   # Root (HelmetProvider + BrowserRouter)
+├── App.tsx                   # Root (BrowserRouter)
 ├── routes.tsx                # All route definitions
 ├── firebase.ts               # Firebase init (modular SDK)
 ├── components/

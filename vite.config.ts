@@ -25,7 +25,7 @@ const dataSourceImpl =
  *
  * - script-src has no 'unsafe-inline': the build emits no inline script, and
  *   that is what makes an injected <script> or `on*=` attribute inert.
- * - style-src needs 'unsafe-inline': typewriter-effect injects a <style>.
+ * - style-src needs 'unsafe-inline': Mermaid injects a <style> per diagram.
  * - img-src allows any https origin: post bodies embed images from dev.to,
  *   GitHub and Firebase Storage, and admins can paste image URLs.
  * - connect-src lists exactly what the Firebase SDK talks to (Firestore,

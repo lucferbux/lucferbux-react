@@ -1,5 +1,5 @@
 import SocialButton from "../buttons/SocialButton";
-import Typewriter from "typewriter-effect";
+import Typewriter from "../animations/Typewriter";
 import MockupAnimation from "../animations/MockupAnimation";
 import WaveHero from "../backgrounds/WaveHero";
 import { ExternalLink } from "../../data/model/externalLink";
@@ -61,14 +61,7 @@ export default function HeroSection() {
                   </span>
                 </div>
               ) : (
-                <Typewriter
-                  onInit={() => {}}
-                  options={{
-                    strings: [...typewriterStrings],
-                    autoStart: true,
-                    loop: true,
-                  }}
-                />
+                <Typewriter phrases={typewriterStrings} />
               )}
             </span>
             {m.hero.roleSuffix}

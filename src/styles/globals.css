@@ -1003,3 +1003,15 @@ body:has(.page-canvas) {
     background-repeat: no-repeat;
   }
 }
+
+/* The hero's typing cursor (components/animations/Typewriter). */
+@keyframes typewriter-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+.Typewriter__cursor {
+  margin-left: 1px;
+  animation: typewriter-cursor 1s infinite;
+}

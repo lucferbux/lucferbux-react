@@ -1,8 +1,8 @@
-import { Helmet } from "react-helmet-async";
 import { useLocation } from "react-router";
 import { useTranslation } from "../../i18n/LanguageContext";
 import { LOCALES, type Locale } from "../../i18n/locales";
 import { stripLocale } from "../../i18n/stripLocale";
+import { useDocumentHead } from "../../hooks/useDocumentHead";
 
 interface SEOProps {
   title: string;
@@ -33,13 +33,10 @@ function absolute(pathOrUrl: string): string {
 }
 
 /**
- * Every tag is passed as a Helmet child rather than via its `meta` prop.
+ * Head tags for a public page. React 19 moves `<meta>` and `<link>` elements
+ * into `<head>` wherever they are rendered, and removes them on unmount.
  *
- * react-helmet-async lets children take precedence over props, and when both
- * are supplied the prop array is dropped entirely. This component used to pass
- * `meta={[...]}` alongside two `<meta>` children, so the live document ended up
- * with only the theme-color tags: no description, no OpenGraph, no Twitter
- * card. Keep everything in children.
+ * It does not de-duplicate them, so render exactly one `SEO` per page.
  */
 export default function SEO({
   title,
@@ -63,12 +60,10 @@ export default function SEO({
   // Path without its locale segment, so the alternates can be rebuilt.
   const pathWithoutLocale = stripLocale(pathname) || "/";
 
+  useDocumentHead(activeLocale, `${title} | ${SITE_METADATA.title}`);
+
   return (
-    <Helmet
-      htmlAttributes={{ lang: activeLocale }}
-      title={title}
-      titleTemplate={`%s | ${SITE_METADATA.title}`}
-    >
+    <>
       <link rel="canonical" href={metaUrl} />
       {LOCALES.map((alternate) => (
         <link
@@ -121,6 +116,6 @@ export default function SEO({
         content={themeColorDark}
         media="(prefers-color-scheme: dark)"
       />
-    </Helmet>
+    </>
   );
 }

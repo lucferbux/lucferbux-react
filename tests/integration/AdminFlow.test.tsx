@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { HelmetProvider } from "react-helmet-async";
 
 const {
   mockOnAuthStateChanged,
@@ -48,11 +47,9 @@ import AppRoutes from "@/routes";
 
 function renderApp(initialRoute: string) {
   return render(
-    <HelmetProvider>
-      <MemoryRouter initialEntries={[initialRoute]}>
-        <AppRoutes />
-      </MemoryRouter>
-    </HelmetProvider>
+    <MemoryRouter initialEntries={[initialRoute]}>
+      <AppRoutes />
+    </MemoryRouter>
   );
 }
 

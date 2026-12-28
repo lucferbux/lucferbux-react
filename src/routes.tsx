@@ -1,6 +1,5 @@
 import { lazy, Suspense } from "react";
 import { Outlet, Routes, Route } from "react-router";
-import { Helmet } from "react-helmet-async";
 import Layout from "./components/layout/Layout";
 import HomePage from "./pages/HomePage";
 import NewsPage from "./pages/NewsPage";
@@ -9,6 +8,7 @@ import ProjectsPage from "./pages/ProjectsPage";
 import TeachingPage from "./pages/TeachingPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import LoadingSpinner from "./components/common/LoadingSpinner";
+import { useDocumentHead } from "./hooks/useDocumentHead";
 import { COLLECTION_KEYS } from "./data/schema/keys";
 import LocaleRoute, { RedirectToLocale } from "./i18n/LocaleRoute";
 import { LanguageProvider, useTranslation } from "./i18n/LanguageContext";
@@ -36,7 +36,8 @@ const TermsPage = lazy(() => import("./pages/TermsPage"));
 /** The public pages set `<html lang>` through `SEO`; the admin has no `SEO`. */
 function AdminDocumentLang() {
   const { locale } = useTranslation();
-  return <Helmet htmlAttributes={{ lang: locale }} />;
+  useDocumentHead(locale);
+  return null;
 }
 
 /**

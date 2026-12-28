@@ -1,5 +1,4 @@
 import { render, type RenderOptions } from "@testing-library/react";
-import { HelmetProvider } from "react-helmet-async";
 import { MemoryRouter } from "react-router";
 import type { ReactElement, ReactNode } from "react";
 import { LanguageProvider } from "@/i18n/LanguageContext";
@@ -12,9 +11,8 @@ interface Options extends Omit<RenderOptions, "wrapper"> {
 }
 
 /**
- * Renders a component inside the three providers the app needs: Helmet for
- * head tags, a router, and the language context that every text-bearing
- * component now reads from.
+ * Renders a component inside the two providers the app needs: a router, and the
+ * language context that every text-bearing component reads from.
  */
 export function renderWithProviders(
   ui: ReactElement,
@@ -22,11 +20,9 @@ export function renderWithProviders(
 ) {
   function Wrapper({ children }: { children: ReactNode }) {
     return (
-      <HelmetProvider>
-        <MemoryRouter initialEntries={[route]}>
-          <LanguageProvider locale={locale}>{children}</LanguageProvider>
-        </MemoryRouter>
-      </HelmetProvider>
+      <MemoryRouter initialEntries={[route]}>
+        <LanguageProvider locale={locale}>{children}</LanguageProvider>
+      </MemoryRouter>
     );
   }
 

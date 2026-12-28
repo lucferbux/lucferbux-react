@@ -252,7 +252,7 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 ├── eslint.config.js          # ESLint 9 flat config (TS + React + jsx-a11y)
 ├── src/
 │   ├── main.tsx              # React entry point
-│   ├── App.tsx               # HelmetProvider + BrowserRouter + LocaleProvider
+│   ├── App.tsx               # BrowserRouter + routes
 │   ├── routes.tsx            # Route definitions (locale-prefixed public + admin)
 │   ├── firebase.ts           # Firebase init (app, db, auth, storage)
 │   ├── i18n/                 # LocaleProvider, useT, typed en/es dictionaries
@@ -323,7 +323,7 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 - Vitest specs live in `tests/` (not co-located).
 - Use `vi.hoisted()` for mock variables referenced in `vi.mock()` factories, and mock Firebase
   modules at the top of the file **before** importing the component under test.
-- Wrap in `<HelmetProvider>` + `<MemoryRouter>` + `<LocaleProvider>` when rendering.
+- Render through `renderWithProviders` (`tests/helpers/render.tsx`): router + language.
 - Shared fixtures come from `src/data/fixtures/`.
 - MSW is **not** used — it cannot usefully intercept Firestore's WebChannel transport.
 
@@ -364,7 +364,7 @@ Firebase Hosting site on the same project is unused — do not add a `hosting`
 block back to `firebase.json` or the site ends up served from two places.
 
 `.github/workflows/ci.yml` runs `npm ci --ignore-scripts` → registry signature check →
-audit → format → lint → type-check → coverage → build on push and PR.
+format → lint → type-check → coverage → build on push and PR.
 
 `.github/workflows/security.yml` runs gitleaks over the full history, OSV-Scanner on the lockfile and, on PRs, dependency review.
 It also runs weekly, so a new advisory against an unchanged dependency still surfaces.
@@ -372,6 +372,18 @@ CodeQL runs as the repository's code-scanning default setup (extended query suit
 from a workflow — GitHub rejects workflow CodeQL results while default setup is enabled.
 Results are in the repository's **Security** tab. Every action is pinned to a commit SHA;
 Dependabot (`.github/dependabot.yml`) bumps both npm packages and those pins.
+
+**A PR fails only on vulnerabilities it introduces** (OSV-Scanner's PR mode and dependency
+review). `main` and the weekly run scan the whole tree, with OSV-Scanner and `npm audit`. Do not
+put a whole-tree audit back on PRs: with two advisories open, each Dependabot PR fixes one and
+fails on the other, so none can merge. That blocked every update from mid-November to the end of
+December 2026.
+
+**The package manager is npm, not Bun, on purpose.** Measured in December 2026: Bun installs in
+1 s instead of 7 s, but builds take the same time, Vitest does not run on Bun's runtime, and
+Dependabot has no security updates for Bun. Nor is there a Bun equivalent of `npm audit
+signatures`. `.npmrc` holds back releases younger than three days (`min-release-age`), like the
+Dependabot cooldown; override it with `--min-release-age=0` for an urgent fix.
 
 OSV-Scanner reads `osv-scanner.toml`: each ignored advisory carries a reason and an
 `ignoreUntil` date, after which the scan fails again until someone re-checks it. Never ignore

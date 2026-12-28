@@ -34,9 +34,6 @@ export async function preparePage(page: Page): Promise<void> {
   );
 
   await page.addInitScript((css: string) => {
-    // react-parallax-tilt reacts to pointer position; keep it at rest.
-    window.matchMedia("(hover: hover)");
-
     // Install the freeze before the first paint.
     //
     // This used to be an addStyleTag() after load, which left a window in

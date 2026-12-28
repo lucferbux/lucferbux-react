@@ -1,12 +1,11 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { waitFor } from "@testing-library/react";
 import SEO from "@/components/layout/SEO";
 import { renderWithProviders } from "../../helpers/render";
 
 /**
- * react-helmet-async commits to <head> asynchronously, which the previous
- * version of this file worked around by wrapping every assertion in `if (el)`
- * — so a missing meta tag passed silently. Everything here waits instead.
+ * Never wrap an assertion here in `if (el)`: an earlier version did, and a
+ * missing meta tag passed silently.
  */
 const renderSEO = (props: Parameters<typeof SEO>[0]) =>
   renderWithProviders(<SEO {...props} />, { route: "/en/news" });
@@ -20,10 +19,6 @@ const waitForMeta = async (selector: string) => {
   });
   return meta(selector);
 };
-
-afterEach(() => {
-  document.head.querySelectorAll("[data-rh]").forEach((el) => el.remove());
-});
 
 describe("SEO", () => {
   it("sets the document title through the site template", async () => {

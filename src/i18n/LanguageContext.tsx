@@ -91,10 +91,9 @@ export function LanguageProvider({
     [onLocaleChange]
   );
 
-  // `<html lang>` is written by `SEO` (Helmet `htmlAttributes`), which every
-  // public page renders, so that its `lang` override can win. Do not set it here
-  // as well: on React 19 Helmet applies attributes during commit, children
-  // first, so a provider effect runs last and silently reverts the override.
+  // `<html lang>` is written by `useDocumentHead`, through `SEO` on the public
+  // pages, so that a page's own `lang` can win. Do not set it here as well:
+  // child effects run first, so this one would silently revert the override.
 
   const value = useMemo<LanguageContextValue>(
     () => ({ locale, setLocale, m: dictionaries[locale] }),
