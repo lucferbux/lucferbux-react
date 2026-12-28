@@ -152,7 +152,7 @@ function createServer(): McpServer {
     ({ slug, language }) => {
       const versions = allArticles().filter((a) => a.slug === slug);
       const article =
-        versions.find((a) => a.locale === language) ?? versions.at(0);
+        versions.find((a) => a.locale === language) ?? versions[0];
       return article
         ? text(articleMarkdown(article))
         : failure("There is no article with that slug. Use search_articles.");

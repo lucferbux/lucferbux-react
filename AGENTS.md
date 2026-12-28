@@ -26,7 +26,7 @@ Firestore collections.
 | Blog                   | react-markdown + remark-gfm + rehype-prism-plus                                    |
 | Unit/integration tests | Vitest 5 + React Testing Library                                                   |
 | Visual regression      | Playwright (`tests/visual/`)                                                       |
-| PWA                    | vite-plugin-pwa (Workbox `generateSW`)                                             |
+| PWA                    | Own service worker (`server/sw.js`), manifest in `public/`                         |
 | CI                     | GitHub Actions (`ci.yml`, `security.yml`)                                          |
 | **Deploy**             | **Netlify** (`netlify.toml`) — _not_ Firebase Hosting                              |
 
@@ -125,7 +125,7 @@ rendered page height. `src/content` is in `.prettierignore`; keep it there.
 
 ### 10. `npm run preview` is served by a stale service worker
 
-The PWA registers a service worker with `CacheFirst` asset caching, so after a
+The service worker answers from its stored copy of the site, so after a
 rebuild the browser keeps serving the **previous** bundle until the worker
 updates. Verifying a change against `npm run preview` will silently show you the
 old code. Either clear it first:
@@ -140,13 +140,12 @@ old code. Either clear it first:
 or use the visual suite, whose Playwright config sets `serviceWorkers: "block"`.
 
 **In production this used to be permanent, not just a local annoyance.** The
-registration the PWA plugin injects is a bare `register('/sw.js')`, and
+registration was once a bare `register('/sw.js')`, and
 `index.html` is precached — so a returning visitor got the previous build's HTML
 pointing at the previous build's assets, with nothing to tell the page to
 refresh. `src/registerServiceWorker.ts` replaces it: `updateViaCache: "none"`,
 an `update()` on load, on an interval and on tab focus, and a reload when a
-_new_ worker takes control. `injectRegister: null` in `vite.config.ts` stops
-the plugin adding a second registration. If you are debugging a report of
+_new_ worker takes control. If you are debugging a report of
 "the site is showing an old version", start there.
 
 ### 11. Deploying the rules before granting the admin claim locks you out
@@ -246,7 +245,7 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 ├── firebase.json             # Firestore/Storage rules + indexes (hosting block is legacy)
 ├── firestore.rules           # Public read, authenticated write
 ├── storage.rules             # Public read, authenticated write
-├── vite.config.ts            # Vite + React + Tailwind + PWA plugins
+├── vite.config.ts            # Vite + React + Tailwind + own build plugins
 ├── vitest.config.ts          # Unit/integration tests (jsdom, aliases, coverage thresholds)
 ├── playwright.config.ts      # Visual regression config
 ├── eslint.config.js          # ESLint 9 flat config (TS + React + jsx-a11y)
@@ -294,7 +293,7 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 
 ### Components
 
-- Functional only. `clsx` for conditional classes (there is **no** `tailwind-merge`, so
+- Functional only. `cx` (`src/utils/cx.ts`) for conditional classes (there is **no** `tailwind-merge`, so
   conflicting utilities resolve by CSS source order, not intent).
 
 ### Tailwind v4
@@ -322,14 +321,14 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 
 ### Testing
 
-Four suites, all in `tests/` (not co-located). The first three run in CI:
+Four suites, all in `tests/` (not co-located). All of them run in CI:
 
 | Command              | What it proves                                                           |
 | -------------------- | ------------------------------------------------------------------------ |
 | `npm test`           | Units and pages in jsdom, with Firebase mocked. Coverage has a floor.    |
 | `npm run test:e2e`   | Every route in Chromium under the production CSP: no errors, axe passes. |
 | `npm run test:rules` | `firestore.rules` / `storage.rules` on the emulators (needs Java 21+).   |
-| `npm run visual`     | Pixels, against a local baseline.                                        |
+| `npm run visual`     | Pixels, against a local baseline; in CI, against the target branch.      |
 
 `npm run check:bundle`, after a build, guards the CSP and the lazy chunks (landmines 15, 16).
 
@@ -337,6 +336,10 @@ Four suites, all in `tests/` (not co-located). The first three run in CI:
   admin's Delete button was denied for months while its unit test passed.
 - Use `vi.hoisted()` for mock variables referenced in `vi.mock()` factories, and mock Firebase
   modules at the top of the file **before** importing the component under test.
+- **A PR that changes how the site looks fails `visual` on purpose.** Check its `visual-report`
+  artifact, add the `visual-ok` label and re-run the job.
+- axe checks every page in both schemes at two widths, colour contrast and heading order included.
+  A box that scrolls needs `ScrollRegion` (or `useScrollRegion`), or a keyboard cannot reach it.
 - Render through `renderWithProviders` (`tests/helpers/render.tsx`): router + language.
 - Shared fixtures come from `src/data/fixtures/`.
 - MSW is **not** used — it cannot usefully intercept Firestore's WebChannel transport.
@@ -357,7 +360,6 @@ npm run test:e2e         # Browser suite, production CSP
 npm run test:rules       # Security rules, on the Firebase emulators
 npm run visual           # Visual regression against your local baseline
 npm run visual:baseline  # (Re)generate the baseline — required on a fresh clone
-npm run test:visual:update
 npm run lint
 npm run type-check
 npm run format
@@ -429,9 +431,10 @@ one without both.
 
 **Dependabot PRs merge themselves.** `.github/workflows/dependabot-auto-merge.yml` approves
 patch and minor updates (security fixes included) and enables auto-merge. `main` requires
-the `build`, `Secret scan (gitleaks)` and `OSV-Scanner / osv-scan` checks, so GitHub merges
-only once they pass, and a broken update stays open. Majors get a comment and wait for a
-person. Dependabot rebases its own PRs when they conflict, so do not push to a Dependabot
+the `build`, `e2e`, `rules`, `visual`, `Secret scan (gitleaks)` and `OSV-Scanner / osv-scan`
+checks, so GitHub merges only once they pass, and a broken update stays open. A major is
+approved too when it fixes a high or critical advisory; any other gets a comment and waits
+for a person. Dependabot rebases its own PRs when they conflict, so do not push to a Dependabot
 branch: it stops rebasing one that someone else has touched. An auto-merge deploys the site
 like any other merge to `main`. Majors that cannot land yet are in the `ignore` list in
 `dependabot.yml`, each with its blocker.

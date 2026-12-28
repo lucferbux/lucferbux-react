@@ -1,4 +1,4 @@
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
 
 interface SkeletonProps {
   className?: string;
@@ -7,6 +7,6 @@ interface SkeletonProps {
 /** A placeholder block with a slow sheen. Size and shape come from `className`. */
 export default function Skeleton({ className }: SkeletonProps) {
   return (
-    <span aria-hidden="true" className={clsx("skeleton block", className)} />
+    <span aria-hidden="true" className={cx("skeleton block", className)} />
   );
 }

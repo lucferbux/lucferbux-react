@@ -15,7 +15,7 @@ export default function ErrorFallback({
       {onRetry && (
         <button
           onClick={onRetry}
-          className="cursor-pointer rounded-full bg-primary px-6 py-2 text-sm font-semibold text-white transition-transform hover:scale-105 active:scale-100"
+          className="cursor-pointer rounded-full bg-primary px-6 py-2 text-sm font-semibold text-on-primary transition-transform hover:scale-105 active:scale-100"
         >
           Try Again
         </button>

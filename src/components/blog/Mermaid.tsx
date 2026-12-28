@@ -1,4 +1,6 @@
 import { useEffect, useId, useState } from "react";
+import { useTranslation } from "../../i18n/LanguageContext";
+import { loadMermaid } from "./loadMermaid";
 
 interface MermaidProps {
   source: string;
@@ -130,6 +132,24 @@ const PALETTES = {
 };
 
 /**
+ * Mermaid marks the drawing as an image, which hides its text from a screen
+ * reader, and gives it no name. As a named graphics document it is announced
+ * by its caption and its labels can be read.
+ */
+function describe(svg: string, label: string): string {
+  const name = label
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;");
+  return svg
+    .replace(' role="img"', "")
+    .replace(
+      "<svg ",
+      () => `<svg role="graphics-document" aria-label="${name}" `
+    );
+}
+
+/**
  * Mermaid's configuration is global, so the two themes cannot render at the
  * same time. Every render on the page goes through this one queue.
  */
@@ -137,8 +157,7 @@ let queue: Promise<unknown> = Promise.resolve();
 
 function render(id: string, source: string): Promise<Rendered> {
   const job = queue.then(async () => {
-    // Its own chunk, loaded only by an article that has a diagram.
-    const { default: mermaid } = await import("mermaid");
+    const mermaid = await loadMermaid();
     const out = {} as Rendered;
     for (const scheme of ["light", "dark"] as const) {
       mermaid.initialize({
@@ -147,11 +166,10 @@ function render(id: string, source: string): Promise<Rendered> {
         theme: "base",
         themeVariables: PALETTES[scheme],
         flowchart: {
-          curve: "basis",
+          curve: "rounded",
           padding: 16,
           nodeSpacing: 40,
           rankSpacing: 50,
-          htmlLabels: true,
         },
         sequence: { mirrorActors: false, actorMargin: 60 },
       });
@@ -165,6 +183,8 @@ function render(id: string, source: string): Promise<Rendered> {
 }
 
 export default function Mermaid({ source, caption }: MermaidProps) {
+  const { m } = useTranslation();
+  const label = caption ?? m.blog.diagram;
   const id = `mmd-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [svg, setSvg] = useState<Rendered | null>(null);
   const [failed, setFailed] = useState(false);
@@ -188,11 +208,11 @@ export default function Mermaid({ source, caption }: MermaidProps) {
         <>
           <div
             className="diagram-svg diagram-light"
-            dangerouslySetInnerHTML={{ __html: svg.light }}
+            dangerouslySetInnerHTML={{ __html: describe(svg.light, label) }}
           />
           <div
             className="diagram-svg diagram-dark"
-            dangerouslySetInnerHTML={{ __html: svg.dark }}
+            dangerouslySetInnerHTML={{ __html: describe(svg.dark, label) }}
           />
         </>
       ) : failed ? (

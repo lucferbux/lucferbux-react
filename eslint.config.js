@@ -75,6 +75,12 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ["server/sw.js"],
+    languageOptions: {
+      globals: { ...globals.serviceworker, __PRECACHE__: "readonly" },
+    },
+  },
+  {
     files: ["scripts/**/*.{ts,mjs}", "*.config.{ts,js}"],
     languageOptions: { globals: globals.node },
   },

@@ -42,10 +42,12 @@ describe("ProjectCard", () => {
     renderWithProviders(<ProjectCard project={manyTags} />);
     expect(screen.getByText("Vite")).toBeInTheDocument();
     expect(screen.queryByText("Firebase")).not.toBeInTheDocument();
-    expect(screen.getByText("+2")).toHaveAttribute(
+    expect(screen.getByText("+2").closest("li")).toHaveAttribute(
       "title",
       "Firebase, Playwright"
     );
+    // A tooltip needs a mouse; a screen reader gets the names as text.
+    expect(screen.getByText("Firebase, Playwright")).toHaveClass("sr-only");
   });
 
   it("shows the year the project dates from", () => {

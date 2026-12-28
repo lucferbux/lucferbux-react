@@ -9,8 +9,12 @@ const { mermaidRender } = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("mermaid", () => ({
-  default: { initialize: vi.fn(), render: mermaidRender },
+vi.mock("@mermaid-js/mermaid-base", () => ({
+  default: {
+    initialize: vi.fn(),
+    registerPlugins: vi.fn(async () => {}),
+    render: mermaidRender,
+  },
 }));
 
 import BlogPost from "@/components/blog/BlogPost";
@@ -77,6 +81,10 @@ describe("BlogPost", () => {
       expect(figure).toHaveAttribute("data-diagram", "ready")
     );
     expect(container.querySelectorAll(".diagram-svg svg")).toHaveLength(2);
+    expect(container.querySelector(".diagram-light svg")).toHaveAttribute(
+      "aria-label",
+      "Flow"
+    );
     expect(mermaidRender).toHaveBeenCalledWith(
       expect.stringMatching(/-light$/),
       "flowchart LR\n  A --> B"

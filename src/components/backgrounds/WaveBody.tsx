@@ -7,7 +7,7 @@ export default function WaveBody() {
           className="body-gradient absolute h-[800px] w-full"
           style={{
             background:
-              "linear-gradient(180deg, rgb(0, 119, 137) 13.57%, rgb(176, 196, 199) 98.38%)",
+              "linear-gradient(180deg, rgb(0, 119, 137) 18%, rgb(176, 196, 199) 98.38%)",
           }}
         />
         {/* Stars overlay — dark mode only */}

@@ -32,7 +32,7 @@
 | **Auth**     | Firebase Authentication (email / password)                          |
 | **Blog**     | react-markdown + remark-gfm + rehype-prism-plus                     |
 | **Testing**  | Vitest + React Testing Library                                      |
-| **PWA**      | vite-plugin-pwa (Workbox generateSW)                                |
+| **PWA**      | Own service worker (`server/sw.js`), no Workbox                     |
 | **CI/CD**    | GitHub Actions → Firebase Hosting                                   |
 
 ## Requirements
@@ -158,8 +158,7 @@ tests/
 ### PWA
 
 - Installable on mobile and desktop
-- Offline-capable with Workbox service worker
-- Runtime caching: NetworkFirst for Firestore API, CacheFirst for images/fonts
+- Opens offline: `server/sw.js` stores the site at install, and images and diagram code on first use
 
 ### Dark Mode
 

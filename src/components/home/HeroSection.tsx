@@ -66,7 +66,7 @@ export default function HeroSection() {
             </span>
             {m.hero.roleSuffix}
           </h1>
-          <p className="text-[17px] font-normal leading-[130%] max-xs:text-[15px] max-xs:leading-[100%]">
+          <p className="text-black text-[17px] font-normal leading-[130%] max-xs:text-[15px] max-xs:leading-[100%]">
             {m.hero.intro}
           </p>
           <div

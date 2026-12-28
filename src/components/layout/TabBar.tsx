@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent } from "react";
 import { Link, useLocation } from "react-router";
-import clsx from "clsx";
+import { cx } from "../../utils/cx";
 import { tabItems } from "../../data/menuData";
 import { sectionOf } from "../../hooks/useActiveSection";
 import { useTranslation } from "../../i18n/LanguageContext";
@@ -45,7 +45,7 @@ export default function TabBar() {
       <div className="relative grid grid-cols-5">
         <span
           aria-hidden="true"
-          className={clsx(
+          className={cx(
             "tab-bar-pill absolute inset-y-0 left-0 w-1/5 rounded-full",
             activeIndex < 0 && "opacity-0"
           )}
@@ -61,12 +61,14 @@ export default function TabBar() {
               to={target}
               aria-current={current ? "page" : undefined}
               onClick={(event) => scrollToTopIfCurrent(event, target)}
-              className={clsx(
+              className={cx(
                 "relative z-10 flex h-[52px] touch-manipulation flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] leading-none font-semibold no-underline transition-colors duration-200 select-none [-webkit-tap-highlight-color:transparent] max-[400px]:text-[10px]",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
                 "active:[&_svg]:scale-90",
                 current
-                  ? "!text-primary-dark dark:!text-primary-light"
+                  ? // Darker than `primary-dark`, which is too faint on the pill at
+                    // this size.
+                    "!text-[#76500f] dark:!text-primary-light"
                   : "!text-black/70 dark:!text-white/75"
               )}
             >

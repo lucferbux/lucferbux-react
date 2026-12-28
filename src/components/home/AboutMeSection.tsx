@@ -34,7 +34,7 @@ export default function AboutMeSection() {
           title={info.title}
           description={info.description}
           displayButton={false}
-          darkColor={false}
+          onBrightWave
         />
       </div>
 

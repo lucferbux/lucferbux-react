@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Every article in `src/content/` must parse: frontmatter, ```mermaid diagrams
  * and ```steps blocks. A broken diagram otherwise only shows up as a fallback
@@ -5,7 +6,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import mermaid from "mermaid";
+import { loadMermaid } from "../../../src/components/blog/loadMermaid";
 import { parseFrontmatter } from "../../../src/utils/parseFrontmatter";
 
 const CONTENT = resolve(__dirname, "../../../src/content");
@@ -24,7 +25,8 @@ function blocks(markdown: string, language: string): string[] {
   return Array.from(markdown.matchAll(fence), (m) => m[1]);
 }
 
-mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
+// With the types the site registers, so one that is not installed fails here.
+const mermaid = await loadMermaid();
 
 describe.each(files)("$locale/$file", ({ path }) => {
   const raw = readFileSync(path, "utf8");
@@ -39,9 +41,10 @@ describe.each(files)("$locale/$file", ({ path }) => {
   const diagrams = blocks(content, "mermaid");
   if (diagrams.length) {
     it.each(diagrams.map((d, i) => [i + 1, d]))(
-      "mermaid diagram %i parses",
-      async (_i, source) => {
-        await expect(mermaid.parse(source as string)).resolves.toBeTruthy();
+      "mermaid diagram %i renders",
+      async (i, source) => {
+        const { svg } = await mermaid.render(`d${i}`, source as string);
+        expect(svg).toContain("<svg");
       }
     );
   }

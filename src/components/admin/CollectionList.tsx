@@ -109,7 +109,7 @@ export default function CollectionList({
           <h1 className="text-[40px] leading-[1.1] font-bold text-white drop-shadow-sm max-xs:text-[32px]">
             {schema.label[locale]}
           </h1>
-          <p className="mt-1 text-[14px] text-white/75">
+          <p className="mt-1 text-[14px] font-medium text-black/85 dark:text-white/90">
             {t.count(rows.length)}
           </p>
         </div>
@@ -149,7 +149,7 @@ export default function CollectionList({
         </p>
       )}
 
-      <ul className="grid list-none gap-3 p-0">
+      <ul className="grid grid-cols-[minmax(0,1fr)] list-none gap-3 p-0">
         {visible.map((row) => {
           const title =
             localizedField(row, schema.titleField, locale) || row.id;

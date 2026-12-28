@@ -52,12 +52,12 @@ export default function AdminLayout() {
         >
           <Link
             to="/admin/dashboard"
-            className="text-lg font-bold text-white no-underline drop-shadow-sm"
+            className="text-xl font-bold text-white no-underline drop-shadow-sm"
           >
             Admin
           </Link>
 
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
             {Object.values(SCHEMAS).map((schema) => (
               <NavLink
                 key={schema.key}
@@ -67,7 +67,7 @@ export default function AdminLayout() {
                     "rounded-lg px-3 py-1.5 text-sm font-medium no-underline transition max-md:px-2 max-md:text-[13px]",
                     isActive
                       ? "bg-white/90 text-black"
-                      : "text-white/85 hover:bg-white/15 hover:text-white",
+                      : "text-white hover:bg-white/15 hover:text-white",
                   ].join(" ")
                 }
               >
@@ -77,7 +77,7 @@ export default function AdminLayout() {
             <Link
               to="/"
               aria-label="Back to site"
-              className="ml-2 rounded-lg px-3 py-1.5 text-sm font-medium text-white/85 no-underline transition hover:bg-white/15 hover:text-white max-md:ml-0 max-md:px-2"
+              className="ml-2 rounded-lg px-3 py-1.5 text-sm font-medium text-white no-underline transition hover:bg-white/15 hover:text-white max-md:ml-0 max-md:px-2"
             >
               ↗
             </Link>

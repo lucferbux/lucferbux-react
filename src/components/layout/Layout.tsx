@@ -42,7 +42,7 @@ export default function Layout() {
     <div data-page={pageKind(pathname)} className="page-canvas relative">
       <a
         href="#main"
-        className="sr-only rounded-lg bg-primary px-4 py-2 text-white focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100]"
+        className="sr-only rounded-lg bg-primary px-4 py-2 text-on-primary focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100]"
       >
         {m.a11y.skipToContent}
       </a>

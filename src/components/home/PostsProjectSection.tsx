@@ -63,7 +63,7 @@ export default function PostsProjectSection() {
             title={infoProject.title}
             description={infoProject.description}
             displayButton={true}
-            darkColor={true}
+            onBrightWave
             iconButton="code"
             textButton={infoProject.button}
             linkButton="projects"

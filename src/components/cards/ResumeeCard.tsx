@@ -1,5 +1,6 @@
 import { Work } from "../../data/model/work";
 import { ExternalLink } from "../../data/model/externalLink";
+import ScrollRegion from "../common/ScrollRegion";
 import ResumeeHeader from "./ResumeeHeader";
 import ResumeeCardRow from "./ResumeeCardRow";
 import { useTranslation } from "../../i18n/LanguageContext";
@@ -45,7 +46,8 @@ export default function ResumeeCard({ works }: ResumeeCardProps) {
         <div className="shrink-0 text-[13px] font-semibold uppercase leading-[130%] text-black/70 dark:text-white/70">
           {m.sections.resumee.experience}
         </div>
-        <div
+        <ScrollRegion
+          label={m.sections.resumee.experience}
           className="mt-3 grid min-h-0 flex-1 gap-2 overflow-y-scroll [scrollbar-width:none] [-webkit-overflow-scrolling:touch]"
           style={{
             maskImage:
@@ -57,7 +59,7 @@ export default function ResumeeCard({ works }: ResumeeCardProps) {
           {works.map((work, index) => (
             <ResumeeCardRow work={work} key={index} />
           ))}
-        </div>
+        </ScrollRegion>
       </div>
     </div>
   );

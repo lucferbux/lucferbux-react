@@ -203,7 +203,7 @@ export default function Field({
       {schema.help && (
         <p
           id={helpId}
-          className="mt-1 text-xs text-black/50 dark:text-white/50"
+          className="mt-1 text-xs text-black/65 dark:text-white/65"
         >
           {schema.help[uiLocale]}
         </p>

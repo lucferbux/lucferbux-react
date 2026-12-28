@@ -1,9 +1,9 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
 import { agentFiles } from "./server/agentFiles.ts";
+import { serviceWorker } from "./server/serviceWorker.ts";
 
 /**
  * `VITE_FIXTURE_DATA=1` swaps the Firestore data source for the in-memory seed
@@ -66,155 +66,7 @@ export default defineConfig({
     tailwindcss(),
     contentSecurityPolicy,
     agentFiles,
-    VitePWA({
-      registerType: "autoUpdate",
-      // `src/registerServiceWorker.ts` does the registering. The script this
-      // plugin injects otherwise is a bare `register('/sw.js')` with no update
-      // handling at all, and having both would register twice.
-      injectRegister: null,
-      includeAssets: [
-        "favicon.svg",
-        "favicon-32x32.png",
-        "icons/*.png",
-        "images/**/*.svg",
-        "images/**/*.png",
-      ],
-      manifest: {
-        name: "Lucferbux Web",
-        short_name: "Lucferbux",
-        description: "Personal PWA",
-        theme_color: "#c98c31",
-        background_color: "#F2F6FF",
-        display: "standalone",
-        start_url: "/",
-        // Keep the Play Store listing discoverable, but do not steer browsers
-        // away from installing the PWA itself.
-        prefer_related_applications: false,
-        related_applications: [
-          { platform: "play", id: "com.lucferbux.lucferbux" },
-        ],
-        icons: [
-          {
-            src: "icons/icon-48x48.png",
-            sizes: "48x48",
-            type: "image/png",
-          },
-          {
-            src: "icons/icon-72x72.png",
-            sizes: "72x72",
-            type: "image/png",
-          },
-          {
-            src: "icons/icon-96x96.png",
-            sizes: "96x96",
-            type: "image/png",
-          },
-          {
-            src: "icons/icon-144x144.png",
-            sizes: "144x144",
-            type: "image/png",
-          },
-          {
-            src: "icons/icon-192x192.png",
-            sizes: "192x192",
-            type: "image/png",
-            purpose: "any maskable",
-          },
-          {
-            src: "icons/icon-256x256.png",
-            sizes: "256x256",
-            type: "image/png",
-          },
-          {
-            src: "icons/icon-384x384.png",
-            sizes: "384x384",
-            type: "image/png",
-          },
-          {
-            src: "icons/icon-512x512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "any maskable",
-          },
-        ],
-      },
-      workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
-        // Otherwise the worker answers these with the app when somebody opens
-        // one in a browser that has visited the site.
-        navigateFallbackDenylist: [/^\/mcp$/, /^\/md\//, /\.(?:txt|xml)$/],
-        // Diagram code is cached on first use, not installed up front.
-        globIgnores: ["assets/diagram/**"],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/firestore\.googleapis\.com\/.*/i,
-            handler: "NetworkFirst",
-            options: {
-              cacheName: "firestore-api",
-              expiration: {
-                maxEntries: 50,
-                maxAgeSeconds: 60 * 60 * 24, // 24 hours
-              },
-              networkTimeoutSeconds: 10,
-            },
-          },
-          {
-            urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp)$/i,
-            handler: "CacheFirst",
-            options: {
-              // Renamed from "images": that cache can hold index.html stored
-              // under an image URL (see the plugin below), and CacheFirst
-              // would keep serving it for 30 days.
-              cacheName: "images-v2",
-              expiration: {
-                maxEntries: 100,
-                maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
-              },
-              plugins: [
-                {
-                  // Netlify answers a path with no file behind it with the
-                  // SPA's index.html and a 200. An image requested before the
-                  // deploy that adds it lands (a news item seeded first) came
-                  // back as HTML, and CacheFirst kept it. Store only real
-                  // images, and opaque cross-origin responses, which cannot
-                  // be inspected.
-                  cacheWillUpdate: async ({ response }) => {
-                    if (response.type === "opaque") return response;
-                    const type = response.headers.get("content-type") ?? "";
-                    return response.ok && type.startsWith("image/")
-                      ? response
-                      : null;
-                  },
-                },
-              ],
-            },
-          },
-          {
-            // Content-hashed, so a cached copy is never stale.
-            urlPattern: /\/assets\/diagram\/.+\.(?:js|css)$/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "diagram-code",
-              expiration: {
-                maxEntries: 150,
-                maxAgeSeconds: 60 * 60 * 24 * 90, // 90 days
-              },
-            },
-          },
-          {
-            urlPattern: /\.(?:woff2?|ttf|eot)$/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "fonts",
-              expiration: {
-                maxEntries: 20,
-                maxAgeSeconds: 60 * 60 * 24 * 365, // 1 year
-              },
-            },
-          },
-        ],
-      },
-    }),
+    serviceWorker,
   ],
   resolve: {
     alias: {
@@ -232,7 +84,7 @@ export default defineConfig({
         // Mermaid and everything only it pulls in (ELK, Cytoscape, KaTeX, d3…)
         // is ~5 MB across ~90 chunks, loaded by an article that has a diagram.
         // It goes under assets/diagram/ so the service worker can leave it out
-        // of the precache (globIgnores) and cache it on first use instead.
+        // of what it stores at install and cache it on first use instead.
         chunkFileNames: (chunk) =>
           chunk.moduleIds.length > 0 &&
           chunk.moduleIds.every(

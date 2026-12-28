@@ -120,6 +120,7 @@ const es = {
     copyCode: "Copiar",
     copiedCode: "Copiado",
     copyCodeLabel: "Copiar código",
+    diagram: "Diagrama",
     anchor: "Enlace a esta sección",
     callout: {
       note: "Nota",
@@ -151,6 +152,8 @@ const es = {
     switchToSpanish: "Cambiar a español",
     skipToContent: "Saltar al contenido",
     loading: "Cargando…",
+    code: "Código",
+    table: "Tabla",
   },
 } as const satisfies WidenMessages<typeof en>;
 

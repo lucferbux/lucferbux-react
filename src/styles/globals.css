@@ -19,6 +19,8 @@
   --color-primary: #ca8f36;
   --color-primary-light: #eabe7d;
   --color-primary-dark: #906421;
+  /* Text on the golds above. White on them is about 2:1; this is 6:1. */
+  --color-on-primary: #2b1a00;
   --color-secondary: #009fb7;
 
   /* Background Colors */
@@ -726,9 +728,10 @@
   --color-admin-border: rgba(16, 24, 64, 0.08);
   --color-admin-shadow: rgba(34, 79, 169, 0.14);
   --color-admin-text: #10182f;
-  --color-admin-muted: rgba(16, 24, 47, 0.58);
+  --color-admin-muted: rgba(16, 24, 47, 0.7);
   --color-danger: #d1382c;
   --color-danger-strong: #b12a20;
+  --color-on-danger: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -741,6 +744,7 @@
     --color-admin-muted: rgba(255, 255, 255, 0.62);
     --color-danger: #ff6a5c;
     --color-danger-strong: #ff8578;
+    --color-on-danger: #2b0a06;
   }
 }
 
@@ -803,7 +807,7 @@
       var(--color-primary-light) 0%,
       var(--color-primary) 100%
     );
-    color: #fff;
+    color: var(--color-on-primary);
     box-shadow: 0 10px 22px -8px rgba(201, 140, 49, 0.9);
   }
 
@@ -834,7 +838,7 @@
   .admin-btn-danger:hover:not(:disabled) {
     transform: translateY(-2px);
     background: var(--color-danger);
-    color: #fff;
+    color: var(--color-on-danger);
     box-shadow: 0 12px 24px -10px var(--color-danger);
   }
 
@@ -894,7 +898,7 @@
   --nav-from: rgb(0, 119, 137);
   --nav-gradient: linear-gradient(
     180deg,
-    rgb(0, 119, 137) 13.57%,
+    rgb(0, 119, 137) 18%,
     rgb(176, 196, 199) 98.38%
   );
   --nav-span: 800px;

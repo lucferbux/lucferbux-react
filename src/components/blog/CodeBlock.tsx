@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useScrollRegion } from "../../hooks/useScrollRegion";
 import { useTranslation } from "../../i18n/LanguageContext";
 
 interface CodeBlockProps {
@@ -59,6 +60,7 @@ export default function CodeBlock({
 }: CodeBlockProps) {
   const { m } = useTranslation();
   const pre = useRef<HTMLPreElement>(null);
+  const scrollRegion = useScrollRegion(pre);
   const [copied, setCopied] = useState(false);
   const label = language ? (LANGUAGE_NAMES[language] ?? language) : undefined;
 
@@ -96,7 +98,12 @@ export default function CodeBlock({
           {copied ? m.blog.copiedCode : m.blog.copyCode}
         </button>
       </figcaption>
-      <pre ref={pre} className={className}>
+      <pre
+        ref={pre}
+        className={className}
+        {...scrollRegion}
+        aria-label={scrollRegion.role && (title ?? label ?? m.a11y.code)}
+      >
         {children}
       </pre>
     </figure>
