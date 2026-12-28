@@ -6,6 +6,7 @@
   "version": "2.0.0",
   "author": "Lucas Fernandez <lucasfernandezaragon@gmail.com>",
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "clsx": "^2.1.1",
     "firebase": "^13.1.0",
     "mermaid": "^12.2.0",
@@ -14,7 +15,8 @@
     "react-markdown": "^10.1.0",
     "react-router": "^8.5.0",
     "rehype-prism-plus": "^2.0.2",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=24.12.0"
@@ -23,6 +25,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@firebase/rules-unit-testing": "^6.0.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",

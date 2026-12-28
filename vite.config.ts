@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import path from "path";
+import { agentFiles } from "./server/agentFiles.ts";
 
 /**
  * `VITE_FIXTURE_DATA=1` swaps the Firestore data source for the in-memory seed
@@ -64,6 +65,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     contentSecurityPolicy,
+    agentFiles,
     VitePWA({
       registerType: "autoUpdate",
       // `src/registerServiceWorker.ts` does the registering. The script this
@@ -138,6 +140,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // Otherwise the worker answers these with the app when somebody opens
+        // one in a browser that has visited the site.
+        navigateFallbackDenylist: [/^\/mcp$/, /^\/md\//, /\.(?:txt|xml)$/],
         // Diagram code is cached on first use, not installed up front.
         globIgnores: ["assets/diagram/**"],
         runtimeCaching: [

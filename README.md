@@ -85,6 +85,18 @@ VITE_FIREBASE_APP_ID=<app-id>
 | `npm run format`        | Format code with Prettier                 |
 | `npm run deploy`        | Deploy `dist/` to Firebase Hosting        |
 
+## For AI agents
+
+The site has a public, read-only [MCP](https://modelcontextprotocol.io) server:
+
+```bash
+claude mcp add --transport http lucferbux https://lucferbux.dev/mcp
+```
+
+It can search and read the articles, and list news, projects, experience and teaching. Agents
+without MCP can start at [`/llms.txt`](https://lucferbux.dev/llms.txt), which links every article as
+Markdown.
+
 ## Project Structure
 
 ```

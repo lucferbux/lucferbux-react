@@ -250,6 +250,8 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 ├── vitest.config.ts          # Unit/integration tests (jsdom, aliases, coverage thresholds)
 ├── playwright.config.ts      # Visual regression config
 ├── eslint.config.js          # ESLint 9 flat config (TS + React + jsx-a11y)
+├── server/                   # Node code: MCP server, sitemap/llms.txt/Markdown generator
+├── netlify/functions/mcp.mts # Thin Netlify entry for server/mcp.ts
 ├── src/
 │   ├── main.tsx              # React entry point
 │   ├── App.tsx               # BrowserRouter + routes
@@ -361,6 +363,28 @@ npm run type-check
 npm run format
 npm run format:check
 ```
+
+## Agents: MCP server and Markdown
+
+The site renders in the browser, so an agent that fetches a page gets an empty `<div>`. Two ways
+in, both built from the same Markdown and Firestore data as the site:
+
+- **`https://lucferbux.dev/mcp`** — MCP over Streamable HTTP, no authentication. Tools:
+  `search_articles`, `read_article`, `list_news`, `list_projects`, `get_profile`. Code in
+  `server/mcp.ts`, on the official SDK; `netlify/functions/mcp.mts` only adds the path and a rate
+  limit (60 requests a minute per IP).
+- **Static files written at build** by `server/agentFiles.ts`: `/llms.txt`, `/sitemap.xml`,
+  `/robots.txt`, `/.well-known/security.txt`, and every article at `/md/{en,es}/<slug>.md`.
+
+Rules for changing it:
+
+- **Read-only, and no credentials.** It reads Firestore anonymously over REST, so the security
+  rules bound what it can return. Never give it the Admin SDK or a service account.
+- Articles come from disk: `included_files` in `netlify.toml` ships `src/content` with the function.
+- A new article needs nothing: it appears in all of these on the next build.
+- `server/` is not in the browser bundle. Do not import it from `src/`.
+
+Try it with `claude mcp add --transport http lucferbux https://lucferbux.dev/mcp`.
 
 ## Deployment
 

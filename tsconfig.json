@@ -32,6 +32,6 @@
       "@datasource": ["./src/data/source/firestore.ts"]
     }
   },
-  "include": ["src", "content", "vite-env.d.ts"],
+  "include": ["src", "content", "server", "netlify", "vite-env.d.ts"],
   "exclude": ["node_modules", "dist", "public", ".cache"]
 }
