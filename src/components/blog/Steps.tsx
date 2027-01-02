@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
+import { inline } from "./interactive/inline";
 
 interface StepsProps {
   source: string;
@@ -25,19 +26,6 @@ function parse(source: string): Step[] {
         body: line.slice(at + 1).trim() || undefined,
       };
     });
-}
-
-/** `inline code` inside a step: the block's text is not run through Markdown. */
-function inline(text: string): ReactNode {
-  return text
-    .split(/(`[^`]+`)/)
-    .map((part, i) =>
-      part.startsWith("`") && part.endsWith("`") && part.length > 1 ? (
-        <code key={i}>{part.slice(1, -1)}</code>
-      ) : (
-        part
-      )
-    );
 }
 
 /**

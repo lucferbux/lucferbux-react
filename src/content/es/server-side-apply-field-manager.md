@@ -48,18 +48,15 @@ Esa contabilidad es lo que permite que dos controladores toquen el mismo objeto
 sin pisarse: cada uno solo puede cambiar lo suyo, y si suelta un campo, la API
 lo retira.
 
-```mermaid title="Each manager owns a set of fields, and only that set"
-flowchart LR
-  subgraph clients["Clients"]
-    A["Operator<br/>manager: dashboard"]
-    B["Another controller<br/>manager: scaler"]
-  end
-  subgraph obj["Deployment in the cluster"]
-    F1["spec.template...livenessProbe"]
-    F2["spec.replicas"]
-  end
-  A -- "owns" --> F1
-  B -- "owns" --> F2
+```play title="Dos gestores y un Deployment"
+nodes: Operator | API server | Scaler
+nodes: args | replicas | image
+Operator -> API server (apply) [args = --debug · dashboard; replicas = 2 · dashboard; image = v1 · dashboard]: El operador aplica como `dashboard` y declara tres campos. No eran de nadie, así que ahora son suyos.
+Scaler -> API server (apply replicas 5) [API server = 409 conflict]: Otro controlador aplica como `scaler` y quiere cinco réplicas. Ese campo tiene dueño y otro valor, así que la API rechaza el apply entero.
+Scaler -> API server (force) [API server = 200 OK; replicas = 5 · scaler]: Con `force` se queda el campo: cambia el valor, y también el dueño.
+Operator -> API server (apply replicas 2) [API server = 409 conflict]: El operador aplica el mismo manifiesto de siempre. Ahora el que entra en conflicto es él.
+Operator -> API server (no replicas) [API server = 200 OK; image = v2 · dashboard]: Deja de declarar `replicas` y aplica una imagen nueva. El campo ya no es suyo, así que las cinco réplicas se quedan.
+Operator -> API server (no args) [args = removed]: También deja de declarar `args`. Ese sí sigue siendo suyo, así que la API lo retira. Para saberlo, lo único que tiene la API es el nombre del gestor.
 ```
 
 La regla de propiedad es lo que importa para el resto de la historia:
@@ -158,6 +155,20 @@ Las tres formas de salir, de menos a más agresiva:
    transfiere la propiedad de los campos en conflicto. Es lo que acabamos
    haciendo, y funciona siempre que entiendas que estás pisando deliberadamente
    lo que decidió otro.
+
+```quiz
+Tu controlador aplicó `args` la semana pasada. El apply de hoy, del mismo gestor, no lo incluye. ¿Qué pasa con el campo?
+- Conserva el valor de la semana pasada, porque nadie ha puesto otro
++ La API lo retira
+- El apply se rechaza por conflicto
+> Omitir un campo que es tuyo significa que ya no lo quieres. Eso es lo que hace que un apply sea declarativo.
+
+El mismo caso, pero ahora el controlador aplica con otro nombre de gestor. ¿Qué pasa con `args`?
+- La API lo retira, igual que antes
+- La API ve la misma cuenta de servicio y pasa el campo al nombre nuevo
++ Se queda, apuntado todavía al nombre antiguo
+> La API distingue a los gestores por el nombre. El nuevo nunca fue dueño de `args`, así que no incluirlo no dice nada sobre él.
+```
 
 ## Por qué me gusta este fallo
 

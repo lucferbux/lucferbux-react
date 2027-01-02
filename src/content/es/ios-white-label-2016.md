@@ -60,6 +60,18 @@ flowchart TB
 > resto. La regla tenía que vivir en la cabeza de la gente, porque la
 > herramienta no la iba a hacer cumplir.
 
+```play title="Un fichero, una casilla, dos marcas"
+nodes: Developer | Shared source
+nodes: Target A | Target B
+Shared source -> Target A, Target B (compile) [Target A = builds; Target B = builds]: Lo normal: todos los ficheros de código pertenecen a todos los targets, así que las dos marcas compilan lo mismo.
+Developer -> Shared source (new class) [Shared source = class only in A]: Alguien añade una clase para arreglar algo en la marca A y marca solo ese target. Xcode no dice nada.
+Shared source -> Target A (compile) [Target A = builds]: Lo prueba con la marca A, que es la que tiene abierta. Funciona, y se sube.
+Developer -> Shared source (uses the class) [Shared source = shared code needs it]: Días después, un fichero que comparten todas las marcas empieza a usar esa clase.
+Shared source -> Target B (compile) [Target B = undefined symbol]: B encuentra la cabecera, así que cada fichero compila. Lo que falla es el enlazado, y su mensaje no habla de ninguna casilla.
+Developer -> Shared source (tick every target) [Shared source = class in all targets]: El arreglo es un segundo, cuando ya sabes dónde mirar.
+Shared source -> Target A, Target B (compile) [Target B = builds]: Otra vez una aplicación con veinte marcas. Por eso la regla no tenía excepciones.
+```
+
 **Una convención para los identificadores.** El *bundle identifier* se derivaba
 del dominio del distribuidor, invertido:
 

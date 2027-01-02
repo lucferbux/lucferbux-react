@@ -174,21 +174,23 @@ applied or to the previous one.
 
 Here is the shape of the controller, before any code:
 
-```mermaid title="One pass of Reconcile for a Website"
-stateDiagram-v2
-  [*] --> Fetch
-  Fetch --> [*]: not found (already gone)
-  Fetch --> Finalize: deletionTimestamp set
-  Fetch --> EnsureFinalizer
-  EnsureFinalizer --> EnsureChildren
-  EnsureChildren --> EnsureDNS
-  EnsureDNS --> UpdateStatus
-  UpdateStatus --> [*]: done, wait for the next event
-  Finalize --> [*]: external cleanup done, finalizer removed
-  EnsureChildren --> Backoff: error
-  EnsureDNS --> Backoff: error
-  Backoff --> Fetch: requeued with exponential backoff
+```play title="A Website is created, and the DNS provider fails once"
+nodes: API server | Work queue | Reconcile
+nodes: Deployment | DNS provider
+API server -> Work queue (event) [Work queue = default/blog]: You apply the Website. Only its name goes into the queue, not what changed.
+Work queue -> Reconcile (key) [Work queue = empty; Reconcile = first pass]: A worker takes the key and reads the object. It exists and nobody is deleting it, so the pass goes on.
+Reconcile -> API server (update) [API server = finalizer saved]: The finalizer is saved before anything is created outside the cluster. From here on, no delete can skip the clean-up.
+Reconcile -> Deployment (create) [Deployment = 0/1 available]: The Deployment and the Service are created, with the Website as their owner.
+Reconcile -> DNS provider (upsert) [DNS provider = timeout; Reconcile = returns the error]: The provider does not answer. Reconcile returns the error and stops there. Nothing is rolled back.
+Reconcile -> Work queue (back-off) [Work queue = default/blog, later; Reconcile = free]: The key goes back to the queue and waits. Each failure in a row makes the wait longer.
+Work queue -> Reconcile (key) [Work queue = empty; Reconcile = second pass]: It starts again from the top, not from where it failed. The finalizer and the Deployment are already right, so it writes nothing for them.
+Reconcile -> DNS provider (upsert) [DNS provider = record exists]: This time the provider answers.
+Reconcile -> API server (status) [API server = Available True; Deployment = 1/1 available; Reconcile = nothing to do]: The pod came up in the meantime, so the status says so. Now it waits for the next event.
 ```
+
+Two other ways out are not in the figure. If the object no longer exists, the
+pass ends at once. If it has a `deletionTimestamp`, the pass goes to the clean-up
+code, which comes later.
 
 And the entry point. Notice that it never asks what happened — it reads the
 object and decides from its current state:
@@ -252,7 +254,7 @@ func (r *WebsiteReconciler) reconcileDeployment(ctx context.Context, site *sites
 		}
 		web := &deploy.Spec.Template.Spec.Containers[0]
 		web.Image = site.Spec.Image
-		web.Ports = []corev1.ContainerPort{{Name: "http", ContainerPort: 8080}}
+		web.Ports = []corev1.ContainerPort{{Name: "http", ContainerPort: 8080, Protocol: corev1.ProtocolTCP}}
 		return controllerutil.SetControllerReference(site, deploy, r.Scheme)
 	})
 	return deploy, err
@@ -264,7 +266,9 @@ update if the result differs from what it read. That last part is why the
 function edits fields *in place* instead of assigning a fresh container list: a
 new `corev1.Container{}` lacks the fields the API server defaults
 (`imagePullPolicy`, `terminationMessagePath`…), so the comparison would always
-see a difference and you would send a pointless update on every pass.
+see a difference and you would send a pointless update on every pass. It is also
+why the port sets `Protocol`: TCP is the default, but the list of ports *is*
+replaced, so it has to match what the API server stored.
 
 `SetControllerReference` is the line that turns a Deployment into *the Website's*
 Deployment.
@@ -294,7 +298,7 @@ page that bite in practice:
 | **Owners must be in the same namespace** | A namespaced Website cannot own something in another namespace. The reference is treated as absent and the dependent can be collected. |
 | **Cluster-scoped dependents need cluster-scoped owners** | A ClusterRole cannot be owned by your namespaced resource. |
 | **Only one owner can be the `controller`** | `SetControllerReference` fails if another controller already claims the object — that is a feature, it stops two operators fighting over one Deployment. |
-| **References carry the UID** | Delete and recreate a Website with the same name and the old children are orphans, not adopted. |
+| **References carry the UID** | Delete and recreate a Website with the same name and the new one does not inherit the old children: they still point at the old UID, so the garbage collector deletes them. |
 | **Nothing outside the API server can be owned** | A DNS record, a bucket, a row in a database: the garbage collector has never heard of them. |
 
 The `controller: true` flag is also what `Owns()` uses to map events back: when
@@ -311,23 +315,16 @@ request does not remove the object: the API server only sets
 `deletionTimestamp`, and the object stays readable until every finalizer has
 been removed by whoever added it.
 
-```mermaid title="Deleting a Website with a finalizer"
-sequenceDiagram
-  autonumber
-  actor U as User
-  participant API as API server
-  participant C as Website controller
-  participant DNS as DNS provider
-  participant GC as Garbage collector
-  U->>API: kubectl delete website blog
-  Note over API: finalizers not empty:<br/>set deletionTimestamp, keep object
-  API-->>C: update event
-  C->>DNS: Delete("blog.example.com")
-  DNS-->>C: ok (or already gone)
-  C->>API: update: remove sites.example.com/dns-record
-  Note over API: no finalizers left: object deleted
-  API-->>GC: owner gone
-  GC->>API: delete Deployment and Service
+```play title="Deleting a Website with a finalizer"
+nodes: User | API server | Controller
+nodes: DNS provider | Garbage collector | Deployment
+User -> API server (delete) [API server = Terminating; DNS provider = record exists; Deployment = running]: `kubectl delete` removes nothing yet. The list of finalizers is not empty, so the API server only sets `deletionTimestamp`.
+API server -> Controller (update) [Controller = finalize]: For the controller this is one more update. It reads the object, sees the timestamp and takes the clean-up path.
+Controller -> DNS provider (delete) [Controller = error, will retry]: Suppose the provider fails. The finalizer stays, and so does the object. Seen from outside, it is stuck in `Terminating`.
+Controller -> DNS provider (delete) [DNS provider = record gone; Controller = cleaned up]: The retry works. It would also work if the record were already gone, because `Delete` is idempotent.
+Controller -> API server (remove finalizer) [API server = object deleted]: The list is empty now, so the API server deletes the Website for real.
+API server -> Garbage collector (owner gone): The garbage collector finds objects whose owner no longer exists.
+Garbage collector -> Deployment (delete) [Deployment = deleted]: It deletes the Deployment and the Service. The operator has no code for this part.
 ```
 
 ```go title="internal/controller/website_controller.go"
@@ -547,6 +544,26 @@ script that runs when something happens, it is a function that keeps being
 called until the world agrees with the spec. Once you write every line with that
 in mind — "what if this runs again, right now, from a stale read?" — the rest of
 the framework stops being magic.
+
+```quiz
+The operator was down while someone edited a Website twice. What happens when it starts again?
+- It replays the two edits, in order
++ It lists every Website and reconciles each one against its current spec
+- Nothing, until someone edits that Website again
+> There are no edits to replay: the API server keeps state, not your missed events. The first version of the spec is never seen, and it does not matter.
+
+The Deployment takes a minute to be ready. How should the controller find out?
++ `Owns` wakes it when the Deployment's status changes
+- It returns `RequeueAfter` of five seconds until the Deployment is ready
+- It waits inside Reconcile, with a timeout
+> It already watches the Deployment. Asking every five seconds adds load, and waiting inside Reconcile holds a worker that other Websites need.
+
+You uninstall the operator and then delete a Website. What happens?
+- It is deleted, and the DNS record stays behind
+- The garbage collector deletes it and its children
++ It stays in `Terminating`, because nobody is left to remove the finalizer
+> The API server waits for whoever added the finalizer. Delete the custom resources first, and the operator after them.
+```
 
 ## Further reading
 

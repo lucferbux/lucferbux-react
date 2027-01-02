@@ -3,8 +3,8 @@
  * `unist-util-visit`, which is only a transitive dependency here.
  *
  * - `remarkCallouts` turns GitHub-style alerts (`> [!NOTE]`) into callouts.
- * - `rehypeBlocks` lifts the special fenced blocks (```mermaid, ```steps) out
- *   of Prism's way, and reads `title="…"` from a code fence's meta string.
+ * - `rehypeBlocks` lifts the special fenced blocks (```mermaid, ```steps,
+ *   ```play, ```quiz, ```sim) out of Prism's way, and reads `title="…"` from a code fence's meta string.
  *
  * Authoring reference: docs/BLOG.md.
  */
@@ -80,7 +80,7 @@ function metaAttr(meta: string, name: string): string | undefined {
   return match ? (match[1] ?? match[2]) : undefined;
 }
 
-const BLOCKS = new Set(["mermaid", "steps"]);
+const BLOCKS = new Set(["mermaid", "steps", "play", "quiz", "sim"]);
 
 export function rehypeBlocks() {
   return (tree: HastRoot) => {

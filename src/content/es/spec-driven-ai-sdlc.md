@@ -48,7 +48,7 @@ Para una funcionalidad pequeña de este sitio, cabe entera en una pantalla:
 **Problem.** Readers can't tell a two-minute note from a twenty-minute guide.
 
 **Constraints.**
-- Both locales. The label goes through `useT()`, never a string literal.
+- Both locales. The label goes through `useTranslation()`, never a string literal.
 - Computed at build time: no extra work in the visitor's browser.
 
 **Reuse.** `parseFrontmatter` already strips the YAML; count words after it.
@@ -70,19 +70,16 @@ Verificar: Tests, type-check y los comandos que nombraba la especificación. Eje
 Revisar: ¿Hizo lo que decía la especificación? ¿Era correcta la especificación?
 ```
 
-```mermaid title="Where each kind of knowledge lives"
-flowchart LR
-  subgraph repo["Repository — permanent"]
-    A["AGENTS.md / CLAUDE.md<br/>rules nobody could guess"]
-  end
-  subgraph task["Per task — disposable"]
-    S["Spec<br/>problem · constraints · reuse · checks"]
-    P["Plan"]
-  end
-  A --> P
-  S --> P --> I["Implementation"] --> V{"Verify"}
-  V -- "spec was wrong" --> S
-  V -- "passes" --> R["Review"]
+```play title="Una especificación que resulta estar mal"
+nodes: Spec | Plan | Code
+nodes: AGENTS.md | Checks | Reviewer
+Spec -> Plan (one page) [Spec = version 1; Plan = proposed]: Imagina la especificación del tiempo de lectura de antes. El agente la lee y propone cómo hacerlo.
+AGENTS.md -> Plan (permanent rules) [Plan = agreed]: Lo que vale para todas las tareas no va en la especificación: viene del repositorio. El plan se corrige aquí, que es cuando sale barato.
+Plan -> Code (implement) [Code = follows version 1]: El agente cuenta todas las palabras del fichero después del frontmatter, como dice la especificación.
+Code -> Checks (run) [Checks = pass, looks wrong]: Los tests pasan, pero un post que es casi todo código dice cuarenta minutos. El código está bien y la especificación no.
+Checks -> Spec (what we learnt) [Spec = version 2; Code = out of date]: Paras y escribes una línea: los bloques de código no cuentan. Si solo parcheas el código, la siguiente persona lo vuelve a descubrir.
+Spec -> Code (corrected) [Code = follows version 2; Checks = pass]: El agente cambia el código para que encaje, y ahora hay también una comprobación para eso.
+Code -> Reviewer (diff + spec) [Reviewer = can compare them]: Quien revisa ve qué se pidió y qué se hizo. Solo con el diff, lo primero tendría que adivinarlo.
 ```
 
 | Vive en | Cambia | Ejemplo |
@@ -91,7 +88,7 @@ flowchart LR
 | Especificación | En cada tarea | «Mantener funcionando el endpoint v1» |
 | Código | Constantemente | Cómo se hace de verdad |
 
-La flecha de vuelta es la parte que todo el mundo omite y la que da valor. Casi siempre, implementar revela que la especificación era incorrecta: una restricción que no se sostiene, un caso que nadie consideró, una suposición falsa. Si ese descubrimiento sólo vive en el diff, la siguiente persona lo vuelve a descubrir.
+La vuelta a la especificación es la parte que todo el mundo omite y la que da valor. Casi siempre, implementar revela que la especificación era incorrecta: una restricción que no se sostiene, un caso que nadie consideró, una suposición falsa. Si ese descubrimiento sólo vive en el diff, la siguiente persona lo vuelve a descubrir.
 
 > [!TIP]
 > En la práctica la disciplina es sencilla: cuando el plan resulta equivocado a mitad de la implementación, se para y se corrige el documento, no se sigue improvisando.
@@ -122,6 +119,20 @@ flowchart LR
 ```
 
 Sin especificación, las dos se colapsan en «¿me parece bien este código?», que es la forma de revisión que más deja pasar.
+
+```quiz
+A mitad de camino descubres que una restricción de la especificación era falsa. ¿Qué haces?
+- Esquivarla en el código y explicarlo en el PR
+- Terminar lo especificado y abrir un ticket
++ Parar y corregir primero la especificación
+> Si el descubrimiento solo vive en el diff, quien lea después la especificación parte de la misma premisa falsa.
+
+¿Cuál de estas líneas va en la especificación de una tarea?
+- En este repositorio, `md:` son 650px
++ Mantener funcionando el endpoint v1
+- Crear un hook `useReadingTime` con un `useMemo`
+> La primera vale para todas las tareas, así que va en `AGENTS.md`. La tercera dicta la implementación, que es justo lo que quieres que explore el agente.
+```
 
 ## Lo que no arregla
 

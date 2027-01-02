@@ -100,7 +100,7 @@ En la práctica esto hace los tests triviales: un struct de cinco líneas en el 
 > [!TIP]
 > Mantén las interfaces del consumidor en el método o dos que de verdad llama. Cuanto más pequeña es la interfaz, más tipos la satisfacen sin proponérselo, y de eso se trata.
 
-## 3 · Concurrencia con canales
+## 3 · Concurrencia con goroutines
 
 Una goroutine no es un hilo del sistema: es una corrutina que el runtime multiplexa sobre unos pocos hilos reales. Arrancar diez mil es normal.
 
@@ -132,26 +132,21 @@ func fetchAll(ctx context.Context, urls []string) ([]Result, error) {
 
 Eso es `Promise.all` con cancelación: si una goroutine devuelve error, `errgroup` cancela el contexto y el resto abandonan.
 
-```mermaid title="errgroup: the first error cancels the rest"
-sequenceDiagram
-  participant F as fetchAll
-  participant G1 as goroutine 1
-  participant G2 as goroutine 2
-  participant G3 as goroutine 3
-  F->>G1: g.Go(fetch url 1)
-  F->>G2: g.Go(fetch url 2)
-  F->>G3: g.Go(fetch url 3)
-  Note over F: g.Wait() blocks
-  G1-->>F: ok
-  G2-->>F: error
-  Note over F,G3: errgroup cancels ctx
-  G3-->>F: ctx.Err() — gives up early
-  Note over F: Wait returns the first error
+```play title="errgroup: el primer error cancela al resto"
+nodes: fetchAll | errgroup
+nodes: goroutine 1 | goroutine 2 | goroutine 3
+fetchAll -> goroutine 1, goroutine 2, goroutine 3 (g.Go) [goroutine 1 = fetching; goroutine 2 = fetching; goroutine 3 = fetching]: Un `g.Go` por URL. El bucle no espera: las tres peticiones salen a la vez.
+fetchAll -> errgroup (g.Wait) [fetchAll = blocked]: `g.Wait()` bloquea esta goroutine, no el hilo. No hay `await` ni funciones de dos colores.
+goroutine 1 -> errgroup (nil) [goroutine 1 = done]: La primera termina y escribe `results[0]`. Cada goroutine tiene su propio índice, así que no hace falta ningún bloqueo.
+goroutine 2 -> errgroup (error) [goroutine 2 = failed; errgroup = keeps first error]: La segunda falla. `errgroup` se queda con este error; los siguientes se ignoran.
+errgroup -> goroutine 3 (ctx cancelled) [errgroup = ctx cancelled]: Además cancela el contexto. Con `Promise.all`, la tercera petición seguiría en marcha para nada.
+goroutine 3 -> errgroup (ctx.Err) [goroutine 3 = gave up]: La tercera se para porque `fetch` recibió ese `ctx` y le hace caso. Si lo ignorase, `Wait` tendría que esperar a que terminara.
+errgroup -> fetchAll (first error) [fetchAll = returns the error]: Solo cuando han vuelto las tres termina `Wait`, con el primer error. No queda ninguna goroutine suelta.
 ```
 
 Y esa es la pieza que a un desarrollador de JavaScript le falta sin saberlo: **`context.Context` es un mecanismo de cancelación que atraviesa toda la pila**. En JavaScript existe `AbortController`, pero casi nadie lo propaga. En Go, `ctx` es el primer parámetro por convención precisamente para que se propague siempre.
 
-## 4 · El valor cero siempre es útil
+## 4 · El valor cero es útil
 
 Go no tiene constructores. Cada tipo tiene un valor cero válido, y las librerías bien diseñadas hacen que ese valor cero funcione:
 
@@ -162,6 +157,8 @@ buf.WriteString("hello")
 var mu sync.Mutex        // ready to use
 mu.Lock()
 ```
+
+La excepción que pilla a todo el mundo es el mapa: de uno a `nil` puedes leer, pero escribir en él provoca un *panic*. Créalo con `make` o con un literal.
 
 El corolario incómodo: no hay distinción entre «cero» y «no informado». Un `int` a 0 puede ser un valor legítimo o un campo que nadie rellenó. Cuando esa diferencia importa —típicamente al deserializar JSON— se usa un puntero:
 
@@ -192,3 +189,23 @@ func Map[T, U any](items []T, fn func(T) U) []U {
 Un servicio HTTP pequeño. La librería estándar es suficiente —`net/http` con el enrutado de Go 1.22 cubre casi todo— y en un backend-for-frontend vas a tocar exactamente las cuatro ideas de arriba: errores como valores en cada llamada, interfaces para los clientes que necesitas simular, goroutines para paralelizar peticiones, y `context` para propagar la cancelación cuando el usuario cierra la pestaña.
 
 Después de un par de semanas, el `if err != nil` deja de parecer ruido y empieza a parecer información.
+
+```quiz
+En un `errgroup`, una goroutine falla y otra no hace caso a su `ctx`. ¿Cuándo termina `Wait`?
+- En cuanto falla la primera
++ Cuando han terminado todas
+- Cuando se cancela el contexto
+> Cancelar es avisar, no matar. `Wait` espera siempre a todas, así que una goroutine que no escucha hace que el error llegue tarde.
+
+El campo es `Retries int` y el JSON no lo trae. ¿Qué ves después de `Unmarshal`?
++ Un 0, igual que si hubieran mandado un 0
+- Un `nil`
+- Un error por el campo que falta
+> El campo se queda en su valor cero y no hay rastro de la ausencia. Si necesitas distinguirlos, usa `*int`.
+
+Declaras `var m map[string]int` y ejecutas `m["a"] = 1`. ¿Qué pasa?
+- Funciona, como `bytes.Buffer`
+- No compila
++ Provoca un panic al ejecutarse
+> El valor cero de un mapa es `nil`: se puede leer, pero no hay dónde escribir. Hace falta `make`.
+```

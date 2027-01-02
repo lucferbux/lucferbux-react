@@ -70,27 +70,17 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 }
 ```
 
-```mermaid title="Same call, two identities"
-sequenceDiagram
-  autonumber
-  participant U as Browser
-  participant A as BFF A
-  participant B as BFF B
-  participant K as API server
-  U->>A: request with the user's token
-  alt A calls with its own service account
-    A->>B: service token
-    B->>K: read as the service
-    K-->>B: allowed, the service can read it
-    B-->>A: data
-    A-->>U: data the user was never granted
-  else A forwards the user's token
-    A->>B: same user token
-    B->>K: read as the user
-    K-->>B: 403 if the user lacks RBAC
-    B-->>A: error
-    A-->>U: error, permissions never grew
-  end
+```play title="The same click, with two identities"
+nodes: Browser | BFF A
+nodes: BFF B | API server
+Browser -> BFF A (user token) [BFF A = has user token]: This user may not read deployments. They open a screen in A that needs them, and B owns that data.
+BFF A -> BFF B (service token) [BFF B = client for A]: First, the easy way: A calls with its own credential. The user's token stops here.
+BFF B -> API server (read as A) [API server = allowed]: B does nothing wrong. It builds a client from the token it was given, and A's account may read.
+BFF A -> Browser (data) [Browser = sees too much]: The data travels back and the user sees what nobody granted them. No log shows an error.
+Browser -> BFF A (user token) [Browser =; BFF B =; API server =]: Now the same click, with the rule: the original user's identity, always.
+BFF A -> BFF B (same user token) [BFF B = client for the user]: A copies the header it received. For B this is the same as a direct request.
+BFF B -> API server (read as the user) [API server = 403]: The API server sees who is really asking and refuses.
+BFF A -> Browser (error) [Browser = sees an error]: The error goes back through B and A. Two hops, and permissions never grew.
 ```
 
 This makes an entire class of bug impossible. There is no path by which someone
@@ -176,7 +166,7 @@ only the intended routes are part of the design, not a security extra bolted on
 later.
 
 ```yaml
-# Only BFF A may reach BFF B.
+# Only the host, which proxies the browser, and BFF A may reach BFF B.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -187,6 +177,8 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
+        - podSelector:
+            matchLabels: { app: host }
         - podSelector:
             matchLabels: { app: bff-a }
       ports:
@@ -204,3 +196,23 @@ Forwarding identity rather than substituting it is not a security decision taken
 at the end: it is what makes the system tractable. When every hop preserves the
 user, the question "may this person do this?" has one answer, and it lives in
 one place.
+
+```quiz
+BFF A calls BFF B with A's own service account. Who can end up reading B's data?
+- Only the users with permission over it
++ Anyone who can reach A
+- Nobody: the data stays between the servers
+> B and the API server only see A. Whether the user had permission is a question nobody asks any more.
+
+The address of B is missing from A's deployment. When do you want to find out?
++ When A starts
+- When somebody opens the screen that needs B
+- Never: A can read the cluster API instead
+> A pod that refuses to start is seen by whoever is deploying. A screen that fails three days later is seen by a user.
+
+A forwards the user's token and B answers 403. What should A do?
+- Try again with its own service account
+- Return an empty list so that the screen does not break
++ Pass the error on
+> Retrying with another identity is the escalation you were avoiding. And an empty list tells the user something false: that there is nothing there.
+```

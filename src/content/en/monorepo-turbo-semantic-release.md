@@ -96,15 +96,18 @@ is decided by the commit history.
 | **`feat: add the project selector`** | Minor | 1.2.4 → 1.3.0 |
 | **`feat!: change the createClient signature`** | Major | 1.3.0 → 2.0.0 |
 
-```mermaid title="From commit to npm, with nobody choosing a number"
-flowchart TB
-  C["git commit"] --> L{"commit-msg hook<br/>conventional format?"}
-  L -- "no" --> REJ(["Rejected locally"])
-  L -- "yes" --> M["Merge to main"]
-  M --> CI["CI: turbo build + test"]
-  CI --> SR["semantic-release<br/>reads commits since last tag"]
-  SR --> V["Next version<br/>patch · minor · major"]
-  V --> P[("npm publish<br/>git tag · changelog")]
+```play title="From commit to npm, with nobody choosing a number"
+nodes: Developer | commit-msg hook
+nodes: main | CI
+nodes: semantic-release | npm
+Developer -> commit-msg hook (various fixes) [commit-msg hook = rejected; npm = 1.2.4]: Somebody writes "various fixes". The hook cannot tell what that means for whoever uses the package, so there is no commit.
+Developer -> commit-msg hook (feat) [commit-msg hook = accepted]: Second attempt: `feat: add the project selector`. The version has just been decided, by the person who knows what changed.
+Developer -> main (merge) [main = 1 new feat]: The change is merged. Nobody has touched a version number in any `package.json`.
+main -> CI (push) [CI = build + test]: CI builds and tests. Packages whose inputs have not changed come out of the cache.
+CI -> semantic-release (green) [CI = passed; semantic-release = last tag 1.2.4]: Only if everything passes does semantic-release look for the last tag and read the commits since then.
+semantic-release [semantic-release = next is 1.3.0]: There is one `feat` and nothing that breaks: minor. The highest change among them all decides.
+semantic-release -> npm (publish) [npm = 1.3.0; main = tag 1.3.0]: It publishes, creates the tag and writes the release notes. That tag is where the next run will start.
+main -> semantic-release (docs) [semantic-release = nothing to release]: The next merge is a `docs:`. The pipeline runs the same, and npm stays where it was.
 ```
 
 The effect was not what I expected. What I thought I was gaining was time; what
@@ -115,7 +118,7 @@ something breaks is while you are writing it, which is when you know.
 
 > [!IMPORTANT]
 > The cost is that commit format stops being style and becomes contract. It has to
-> be validated in a pre-commit hook, or the day somebody writes "various fixes"
+> be validated in a `commit-msg` hook, or the day somebody writes "various fixes"
 > nothing publishes and nobody understands why.
 
 ## The move to pnpm, and what it taught
@@ -160,3 +163,23 @@ That these tools do not make you faster: they take decisions away. Which version
 number is next, what order to build in, whether a rebuild is needed. Decisions
 that add nothing and that, made by hand a hundred times, get made wrong at least
 once.
+
+```quiz
+A build writes `dist` and `types`, but `outputs` only lists `dist`. What happens on a cache hit?
+- Turbo sees that files are missing and builds again
++ `dist` comes back and `types` does not
+- Nothing is restored
+> Turbo stores what you declare and trusts you. On your laptop `types` was still there from before, and that is why it only fails in CI.
+
+Somebody renames a public function and commits it as `fix:`. What is published?
+- A major, because semantic-release compares the code
+- Nothing, because the hook rejects it
++ A patch that breaks whoever installs it
+> The tools read the message, not the code. The format can be checked; whether it is true is still up to you.
+
+After moving to pnpm, `import "lodash"` fails in one package. What do you do?
++ Declare it in that package's `package.json`
+- Ask pnpm for a flat `node_modules`
+- Import it from the package that does declare it
+> pnpm has found a bug you already had. Flattening the tree hides it again until it fails on somebody else's machine.
+```

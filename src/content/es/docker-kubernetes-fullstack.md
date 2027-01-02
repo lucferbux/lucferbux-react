@@ -101,13 +101,18 @@ Ese `healthcheck` con `condition: service_healthy` evita el clásico: la API arr
 
 Aquí está el cambio mental. En compose dices «ejecuta esto». En Kubernetes declaras «quiero tres réplicas de esta imagen, sanas, accesibles bajo este nombre», y el controlador se encarga de que eso sea verdad, ahora y dentro de un mes.
 
-```mermaid title="The reconcile loop: you edit the desired state, the controller does the rest"
-flowchart TB
-  D["Desired state<br/>replicas: 3"] --> C{"Controller<br/>compares"}
-  O["Observed state<br/>2 pods running"] --> C
-  C -- "differs" --> A["Act<br/>create 1 pod"]
-  A -- "changes" --> O
-  C -- "matches" --> W(["Wait for the next change"])
+```play title="Declaras tres pods y semanas después desaparece uno"
+nodes: You | API server | ReplicaSet ctrl
+nodes: Scheduler | Kubelet | Pods
+You -> API server (apply) [API server = wants 3; Pods = none]: Dices lo que quieres: tres réplicas. Es lo último que haces en esta historia.
+API server -> ReplicaSet ctrl (watch) [ReplicaSet ctrl = wants 3, sees 0]: El controlador compara lo que quieres con lo que hay.
+ReplicaSet ctrl -> API server (create 3) [Pods = 3 pending]: Faltan tres, así que crea tres pods. De momento solo son registros en el API server.
+Scheduler -> API server (assign nodes) [Pods = 3 assigned]: El planificador elige un nodo para cada uno.
+Kubelet -> Pods (start) [Pods = 3 ready; ReplicaSet ctrl = wants 3, sees 3]: El kubelet de cada nodo arranca sus contenedores. Los dos números coinciden, así que nadie hace nada más.
+Kubelet -> Pods (evict) [Pods = 2 ready]: Semanas después un nodo se queda corto de memoria y su kubelet expulsa uno de los pods.
+API server -> ReplicaSet ctrl (watch) [ReplicaSet ctrl = wants 3, sees 2]: Es la misma comparación que el primer día. Nadie ha tenido que escribir un caso para «han expulsado un pod».
+ReplicaSet ctrl -> API server (create 1) [Pods = 2 ready, 1 pending]: Falta uno, así que crea uno.
+Kubelet -> Pods (start) [Pods = 3 ready; ReplicaSet ctrl = wants 3, sees 3]: Vuelve a haber tres, y tú no has tenido ni que enterarte.
 ```
 
 | | docker-compose | Kubernetes |
@@ -140,9 +145,9 @@ spec:
             requests: { cpu: 100m, memory: 128Mi }
             limits:   { memory: 256Mi }
           readinessProbe:
-            httpGet: { path: /healthz, port: 3000 }
+            httpGet: { path: /readyz, port: 3000 }    # checks dependencies
           livenessProbe:
-            httpGet: { path: /healthz, port: 3000 }
+            httpGet: { path: /healthz, port: 3000 }   # only the process itself
             initialDelaySeconds: 15
 ---
 apiVersion: v1
@@ -167,6 +172,12 @@ flowchart TB
 ```
 
 El Deployment nunca ejecuta un pod por sí mismo: es dueño de un ReplicaSet por cada versión de la plantilla, y eso es lo que hace posible un rollback. El Service ni siquiera sabe que existe el Deployment: encuentra los pods por etiqueta.
+
+Una actualización usa las mismas piezas. Cambias la imagen y el Deployment crea un segundo ReplicaSet, y va subiendo el nuevo mientras baja el antiguo. Dos números dentro de `strategy.rollingUpdate` marcan el ritmo: `maxSurge` es cuántos pods puede haber por encima de `replicas`, y `maxUnavailable`, cuántos pueden faltar. Los dos valen 25 % por defecto; el primero se redondea hacia arriba y el segundo hacia abajo, así que con tres réplicas tienes un pod de más y ninguno de menos. Un pod nuevo solo cuenta cuando pasa su readiness probe.
+
+```sim rollout title="Seis réplicas, de v1 a v2"
+Recórrelo paso a paso con un pod de más y ninguno de menos. Después pon `maxSurge` a 0 y `maxUnavailable` a 1, y mira el mínimo de pods sirviendo.
+```
 
 Cuatro decisiones que ahorran incidentes:
 
@@ -233,8 +244,28 @@ flowchart TB
 ```bash title="CI deploy step"
 cd k8s/overlays/production
 kustomize edit set image registry.example.com/api:1.4.3
-kubectl diff -k .   # review exactly what changes
+kubectl diff -k . || [ $? -eq 1 ]   # exits 1 when there are changes, which is not an error
 kubectl apply -k .
+```
+
+```quiz
+La base de datos va lenta, y la liveness probe de tu API hace una consulta. ¿Qué pasa?
+- Los pods dejan de recibir tráfico hasta que la base de datos se recupere
++ Kubernetes reinicia pods que funcionaban, en todos los nodos
+- Nada, porque el proceso sigue vivo
+> Liveness significa «reiníciame». Los reinicios no arreglan la base de datos, y cuando los pods vuelven se conectan todos a la vez.
+
+En el clúster no cabe ni un pod más. Actualizas con `maxSurge: 1` y `maxUnavailable: 0`. ¿Qué pasa?
++ El pod nuevo se queda pendiente, los antiguos siguen sirviendo y la actualización espera
+- Kubernetes quita un pod antiguo para hacer sitio
+- El API server rechaza la actualización
+> No puede quitar un pod antiguo hasta que haya uno nuevo listo, y el nuevo no puede arrancar. Nadie se queda sin servicio, pero la actualización no avanza hasta que haya sitio.
+
+Construyes una imagen para staging y otra para producción, desde el mismo commit. ¿Qué has perdido?
+- Nada, el código es el mismo
+- Solo tiempo de build
++ La certeza de que lo que probaste es lo que despliegas
+> Entre un build y otro puede cambiar una imagen base o una dependencia. Construye una vez y cambia solo el `ConfigMap` y el `Secret`.
 ```
 
 ## El orden que recomiendo

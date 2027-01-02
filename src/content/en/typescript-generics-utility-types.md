@@ -80,11 +80,16 @@ get(user, "email"); // Error: "email" is not on the object
 
 `T[K]` is an *indexed access type*: the type of property `K` within `T`. The function doesn't return "something from the object", it returns exactly that key's type.
 
-```mermaid title="How get(user, 'name') resolves its return type"
-flowchart LR
-  T["T = { name: string;<br/>age: number }"] --> K["keyof T =<br/>&quot;name&quot; | &quot;age&quot;"]
-  K --> P["K = &quot;name&quot;<br/>(from the argument)"]
-  P --> R["T[K] = string"]
+```play title="How the compiler reads two calls to get"
+nodes: Call | Compiler
+nodes: T | K | Return type
+Call -> Compiler (get) [Call = user, "name"]: You write `get(user, "name")`. There is no type annotation in the call.
+Compiler -> T (from user) [T = { name, age }]: The first argument fixes `T`: an object with a `name` string and an `age` number.
+T -> K (keyof T) [K = "name" or "age"]: `K extends keyof T` leaves only two possible values for `K`. Autocomplete uses this list.
+Call -> K ("name") [K = "name"]: The second argument picks one. `K` is now that exact key, not any string.
+K -> Return type (lookup) [Return type = string]: `T[K]` looks up that key in `T`. The call returns a `string`, and nobody wrote it.
+Call -> Compiler (get) [Call = user, "email"; K =; Return type =]: Second call, same object, another key: `get(user, "email")`.
+Compiler -> Call (error) [K = not in keyof T; Call = does not compile]: `"email"` is not in the list from step 3, so the error is in the call, before anything runs.
 ```
 
 ## Utility types are generics someone else wrote
@@ -114,7 +119,7 @@ type UserPreview = Pick<User, "id" | "name">;
 // Everything but some — better for fields the client doesn't send
 type NewUser = Omit<User, "id" | "createdAt">;
 
-// A dictionary with constrained keys
+// A dictionary: any string key, always a User
 type UsersById = Record<string, User>;
 
 // Strip null and undefined
@@ -182,7 +187,7 @@ flowchart LR
   Q -- "no" --> N["never"]
 ```
 
-That's how `ReturnType` is defined, probably the most practical utility type there is:
+That's how `ReturnType` works, probably the most practical utility type there is (the standard library writes it with `any`, but the idea is this):
 
 ```ts
 type ReturnType<T extends (...args: never[]) => unknown> =
@@ -210,14 +215,34 @@ Three things I look for in review:
 **`as` is not a conversion, it's a promise.** `value as User` tells the compiler to trust you and check nothing. When the data comes from outside — an API, `localStorage`, a form — what you need isn't an assertion but a runtime validation; that's where a type guard or a schema library like Zod does the real work.
 
 ```ts {1,3}
-const user = JSON.parse(raw) as User; // checks nothing at runtime
+const user = JSON.parse(raw) as UserPreview; // checks nothing at runtime
 
-function isUser(value: unknown): value is User {
+function isUserPreview(value: unknown): value is UserPreview {
   return (
     typeof value === "object" &&
     value !== null &&
     typeof (value as Record<string, unknown>).id === "string" &&
-    typeof (value as Record<string, unknown>).email === "string"
+    typeof (value as Record<string, unknown>).name === "string"
   );
 }
+```
+
+```quiz
+Tomorrow someone adds `passwordHash` to `User`. Which type starts to expose it without anyone touching it?
+- `Pick<User, "id" | "name">`
++ `Omit<User, "id" | "createdAt">`
+- Neither: both are fixed when they are written
+> `Omit` takes everything except what you name, so new fields come in on their own. `Pick` only takes what you name.
+
+`function parse<T>(raw: string): T { return JSON.parse(raw); }` What does `T` give you here?
++ The same as an `as`, but hidden
+- A check that the JSON has that shape
+- A type inferred from the string
+> `T` appears only in the return, so nothing relates it to the argument. The caller picks a type and the compiler believes it.
+
+`K extends string` instead of `K extends keyof T` in `get`. What do you lose?
+- Nothing, object keys are strings
+- Only the autocomplete
++ The link between the key and the object
+> With any string allowed, the compiler cannot know that the key exists, and `T[K]` no longer compiles.
 ```

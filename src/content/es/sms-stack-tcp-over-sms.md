@@ -40,20 +40,22 @@ flowchart TB
 ## Por qué el SMS es un canal hostil
 
 Un SMS son 140 bytes. Con el alfabeto GSM de 7 bits caben 160 caracteres; en
-cuanto metes una eñe o un emoji pasas a UCS-2 y bajas a 70. Esa es la primera
-restricción y la más tonta: el tamaño del paquete depende de lo que escribas.
+cuanto metes una «á» o un emoji pasas a UCS-2 y bajas a 70 (la eñe,
+curiosamente, sí cabe). Esa es la primera restricción y la más tonta: el tamaño
+del paquete depende de lo que escribas.
 
 | Codificación | Bits por carácter | Caracteres en 140 bytes | Se activa con |
 | --- | --- | --- | --- |
 | **GSM-7** | 7 | 160 | Texto latino sin adornos |
-| **UCS-2** | 16 | 70 | Una sola eñe, un emoji o un carácter no latino |
+| **UCS-2** | 16 | 70 | Una sola «á», un emoji o un carácter no latino |
 
 Las otras tres son peores:
 
 - **No hay orden.** Dos mensajes enviados seguidos pueden llegar al revés. La
   red no promete nada sobre la secuencia.
 - **No hay entrega garantizada.** Un SMS puede perderse sin que nadie te avise.
-  El acuse de recibo del operador dice que la red lo aceptó, no que llegara.
+  La confirmación que recibes por defecto dice que la red lo aceptó, no que
+  llegara. El acuse de entrega es opcional, y no todos los operadores lo pasan.
 - **No hay integridad ni privacidad.** El mensaje viaja en claro y pasa por
   equipos que no controlas.
 
@@ -79,15 +81,18 @@ los reintenta. Aquí es donde las constantes importan mucho más que en IP: un
 reintento agresivo no satura una red, te vacía el saldo del usuario. El tiempo
 de espera no se mide en milisegundos sino en decenas de segundos.
 
-```mermaid title="One application message, segmented"
-flowchart TB
-  M["Application message<br/>1 KB"] --> E["AES-CTR<br/>same length, no padding"]
-  E --> S1["SMS 1<br/>seq 0 · total 8"]
-  E --> S2["SMS 2<br/>seq 1 · total 8"]
-  E --> SD["…"]
-  E --> S8["SMS 8<br/>seq 7 · total 8"]
-  S1 & S2 & SD & S8 --> R[("Reassembly buffer<br/>placed by seq, not by arrival")]
-  R -- "all 8 present" --> U["Delivered upwards"]
+```play title="Un segmento que se pierde y otro que adelanta"
+nodes: Sender | SMS network | Receiver
+nodes: Application
+Sender -> SMS network (seq 0, 1, 2) [Sender = unconfirmed 0 1 2]: Un mensaje, tres SMS. El emisor guarda una copia de cada uno hasta que se confirme.
+SMS network [SMS network = seq 1 lost]: La red pierde uno. No se entera nadie: ni el emisor ni el receptor.
+SMS network -> Receiver (seq 2) [Receiver = has 2]: El último llega el primero. El receptor lo coloca en su sitio por el número y espera.
+SMS network -> Receiver (seq 0) [Receiver = has 0 2]: Dos de tres. A la aplicación no sube nada todavía: medio mensaje no le sirve.
+Receiver -> Sender (ACK 0, 2) [Sender = unconfirmed 1]: El receptor confirma lo que tiene, y ese SMS también se paga.
+Sender [Sender = waiting for 1]: El emisor espera decenas de segundos. Puede que el segmento solo llegue tarde, y repetirlo cuesta dinero.
+Sender -> SMS network (seq 1 again) [SMS network = ; Sender = resent 1]: Se acaba el tiempo. Reenvía solo el que falta, no los tres.
+SMS network -> Receiver (seq 1) [Receiver = has 0 1 2]: Ya no hay huecos, y el orden de llegada deja de importar.
+Receiver -> Application (message) [Application = whole message; Sender = all confirmed]: El receptor confirma el último segmento y entrega el mensaje. La aplicación no ha sabido en ningún momento que viajaba por SMS.
 ```
 
 > [!WARNING]
@@ -107,24 +112,15 @@ detalle estético.
 | **Total** | 1 byte | Cuántos segmentos esperar antes de entregar |
 | **Payload** | ~130 bytes | El trozo cifrado en sí |
 
-```mermaid title="A lost segment and an overtaking one"
-sequenceDiagram
-  autonumber
-  participant S as Sender
-  participant N as SMS network
-  participant R as Receiver
-  S->>N: seq 0 / 3
-  S->>N: seq 1 / 3
-  S->>N: seq 2 / 3
-  N--xR: seq 1 lost, nobody is told
-  N->>R: seq 2 arrives first
-  N->>R: seq 0
-  R->>S: ACK 0, 2
-  Note over S: Timeout in tens of seconds,<br/>not milliseconds
-  S->>N: retransmit seq 1
-  N->>R: seq 1
-  R->>S: ACK 1
-  Note over R: 3 of 3 held, deliver upwards
+```mermaid title="One application message, segmented"
+flowchart TB
+  M["Application message<br/>1 KB"] --> E["AES-CTR<br/>same length, no padding"]
+  E --> S1["SMS 1<br/>seq 0 · total 8"]
+  E --> S2["SMS 2<br/>seq 1 · total 8"]
+  E --> SD["…"]
+  E --> S8["SMS 8<br/>seq 7 · total 8"]
+  S1 & S2 & SD & S8 --> R[("Reassembly buffer<br/>placed by seq, not by arrival")]
+  R -- "all 8 present" --> U["Delivered upwards"]
 ```
 
 Esa cabecera es el 3% de cada mensaje. Parece poco hasta que calculas que un
@@ -156,7 +152,7 @@ Los fallos nunca fueron de lógica. Fueron de representación:
 | **Java** | `byte` tiene signo | Los números de secuencia por encima de 127 salían negativos |
 | **JavaScript** | Los operadores de bits trabajan con enteros de 32 bits con signo | Máscaras y desplazamientos devolvían negativos |
 
-Cada arreglo es un carácter, y precisamente por eso se escapan:
+Cada arreglo son unos pocos caracteres, y precisamente por eso se escapan:
 
 ```diff
   # Python: say the byte order, every time

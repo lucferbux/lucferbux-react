@@ -64,7 +64,7 @@ Roughly:
   "module-federation": {
     "name": "modelRegistry",
     "remoteEntry": "/remoteEntry.js",
-    "exposes": { "./extensions": "./extensions.ts" }
+    "exposes": { "./App": "./src/App.tsx" }
   }
 }
 ```
@@ -83,20 +83,16 @@ The host does not resolve those URLs in the browser: it uses them to proxy from
 its own backend. The browser talks to one origin, and internal cluster addresses
 never leave the cluster.
 
-```mermaid title="Loading a remote through one origin"
-sequenceDiagram
-  autonumber
-  participant B as Browser
-  participant H as Host backend
-  participant M as model-registry-bff
-  B->>H: GET /
-  H-->>B: host shell + list of enabled modules
-  B->>H: GET /remote/model-registry/remoteEntry.js
-  Note over H: URL looked up in the operator's ConfigMap
-  H->>M: proxy to model-registry-bff.svc:8080
-  M-->>H: remoteEntry.js
-  H-->>B: remoteEntry.js
-  Note over B: the module renders inside the host
+```play title="One origin, two modules, one of them down"
+nodes: Browser | Host backend
+nodes: model-registry-bff | ConfigMap | gen-ai-bff
+Host backend -> ConfigMap (read on startup) [Host backend = knows 2 modules]: The host starts and reads which modules this cluster has and where. Nobody wrote that down at build time.
+Browser -> Host backend (GET /) [Browser = shell, 2 links]: The browser gets the shell and the list of enabled modules. It has not downloaded any module code yet.
+Browser -> Host backend (remoteEntry.js): The user enters the registry. The browser asks its own origin for `/remote/model-registry/remoteEntry.js`.
+Host backend -> model-registry-bff (proxy) [model-registry-bff = serves its bundle]: The host translates that path into the internal `Service` address. The browser never sees it.
+Host backend -> Browser (remoteEntry.js) [Browser = registry on screen]: The module asks the share scope for React, gets the host's copy and renders inside the host.
+Browser -> Host backend (remoteEntry.js) [gen-ai-bff = not answering]: Now the user enters the other module. Same path, but this time its pod is down.
+Host backend -> Browser (502) [Browser = registry still works]: The import fails. With an error boundary around each remote, only this module drops out of the navigation. Without one, the whole console goes blank.
 ```
 
 > [!IMPORTANT]
@@ -144,7 +140,7 @@ monolith you set out to fix. Every remote needs its own error boundary: the
 failing module disappears from navigation and the rest carries on.
 
 ```tsx
-const ModelRegistry = React.lazy(() => import("modelRegistry/extensions"));
+const ModelRegistry = React.lazy(() => import("modelRegistry/App"));
 
 // One boundary per remote: if it fails, only it disappears.
 <ErrorBoundary fallback={null} onError={() => hideFromNav("modelRegistry")}>
@@ -160,3 +156,23 @@ When the number of teams that need to ship without colliding is the problem
 keeping you up. If your problem is something else — performance, bundle size,
 organising the code — there are cheaper answers, and starting with those is
 almost always the right call.
+
+```quiz
+Each customer installs different modules. Who should tell the host where each one is?
+- The host's own build configuration
++ The operator that installs them
+- The browser, by asking each service
+> Only the operator knows what is enabled in that cluster and what each `Service` is called. In the build, that information does not exist yet.
+
+One `remoteEntry.js` does not answer and there is no error boundary. What does the user see?
++ A blank console
+- The console without that module
+- The module, loaded from another origin
+> An error that nobody catches unmounts the whole React tree. Losing only one module is something you have to build.
+
+One team wants React 19 and the rest are on 18. What do they do?
+- Deploy on their own: that is what Module Federation is for
+- Remove `singleton` from their configuration
++ Agree on the upgrade with the others
+> What became independent is the deployment, not the dependencies. Without `singleton` there would be two copies of React on the page, and the hooks break.
+```

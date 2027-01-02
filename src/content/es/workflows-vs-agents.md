@@ -65,6 +65,12 @@ recuperación mucho mejor.
 La tabla es el argumento en miniatura. Cada paso hacia la derecha compra flexibilidad y la paga
 en lo difícil que es saber si la cosa funciona.
 
+Parte de ese precio es aritmética. Si cada paso es una decisión y unas no corrigen a otras, sus probabilidades se multiplican. Las cifras de abajo son de ejemplo, y el modelo es sencillo: pasos independientes, todos igual de fiables, y una comprobación que nunca rechaza uno bueno.
+
+```sim reliability title="Pasos que aciertan el 95 % de las veces"
+Empieza con 20 pasos y mira qué queda del 95 %. Luego mueve el último control: es la comprobación tras cada paso, con un reintento, que un workflow te deja poner en código.
+```
+
 ## Cuatro preguntas que lo deciden
 
 No uso una rúbrica con puntuaciones. Me hago cuatro preguntas sobre la tarea, y normalmente una de
@@ -169,8 +175,10 @@ Reanudación: Un worker nuevo reproduce el historial y sigue exactamente donde s
 Los _frameworks_ de agentes han convergido en partes de esto. LangGraph, por ejemplo, guarda el
 estado del grafo mediante un _checkpointer_ y puede pausar una ejecución con
 [`interrupt()`](https://docs.langchain.com/oss/python/langgraph/interrupts) hasta que la reanudas
-con el mismo _thread id_. Cubre bien el caso de una persona en el bucle; lo que no te da son
-políticas de reintento por paso ni la reproducción de código arbitrario.
+con el mismo _thread id_. También puede reintentar un nodo con su propia
+[política de reintentos](https://docs.langchain.com/oss/python/langgraph/fault-tolerance). Lo que
+la librería por sí sola no te da es un servicio que se entere de que un proceso ha muerto y siga la
+ejecución en otro sitio: algo tuyo tiene que volver a llamarla con ese _thread id_.
 
 > [!WARNING]
 > Las actividades se ejecutan _al menos una vez_. Un reintento tras un _timeout_ puede repetir un
@@ -303,23 +311,17 @@ explorar como quiera, pero lo que sale es o un fallo inestable con un resumen o 
 ficheros como mucho, y cualquier otra cosa falla de forma ruidosa. El _heartbeat_ en cada turno
 permite a Temporal distinguir un agente lento de uno muerto.
 
-```mermaid title="One run, with a human in the middle"
-sequenceDiagram
-  autonumber
-  participant W as Workflow
-  participant A as diagnose activity
-  participant R as Reviewer
-  participant G as Git host
-  W->>A: diagnose(failure)
-  loop every agent turn
-    A-->>W: heartbeat
-  end
-  A-->>W: fix, 2 files
-  W->>R: notify: a fix is waiting for review
-  Note over W: Durable wait, up to 24 hours.<br/>Worker restarts replay the history.
-  R->>W: signal review, approved
-  W->>G: openDraftPr on triage/run-id
-  G-->>W: PR url
+```play title="Una ejecución, con una caída y una persona en medio"
+nodes: Workflow | Event history
+nodes: Diagnose agent | Reviewer | Git host
+Workflow -> Diagnose agent (the failure) [Event history = 1 result; Diagnose agent = exploring]: El fallo ya se ha descargado y está registrado. Empieza el agente, con un heartbeat en cada turno.
+Diagnose agent -> Event history (fix, 2 files) [Event history = 2 results; Diagnose agent = done]: Veinte minutos de agente acaban siendo una línea en el historial. A partir de aquí, esa respuesta no cambia.
+Workflow -> Reviewer (please review) [Workflow = waits up to 24 h; Event history = 3 results + timer]: El workflow espera una señal. Para mantener esa espera no hace falta ningún proceso.
+Workflow [Workflow = worker is gone]: Por la noche se mueve el pod y el worker muere. Se pierde todo lo que tenía en memoria.
+Event history -> Workflow (replay) [Workflow = waiting again]: Otro worker ejecuta la función desde la primera línea. Cada `await` recibe la respuesta guardada, así que al agente ni se le llama ni se le paga otra vez.
+Reviewer -> Workflow (approved) [Workflow = goes on; Event history = + signal]: La persona que revisa contesta por la mañana. No se entera de la caída.
+Workflow -> Git host (open a PR) [Git host = draft PR open]: El PR se abre, pero la respuesta se pierde por el camino. Para Temporal, la actividad ha fallado.
+Workflow -> Git host (retry) [Git host = still one PR; Workflow = completed]: El reintento busca la rama `triage/<runId>` y encuentra el PR. Aquí no te protege el historial, sino tu código idempotente.
 ```
 
 ### Un workflow como herramienta de un agente
@@ -347,12 +349,13 @@ export async function startTriage({ runId }: { runId: string }) {
     await client.workflow.start(triageNightlyFailure, {
       taskQueue: "triage",
       workflowId,
+      workflowIdReusePolicy: "REJECT_DUPLICATE", // the default allows a new run once it closes
       args: [runId],
     });
     return { workflowId, status: "started" };
   } catch (err) {
     if (err instanceof WorkflowExecutionAlreadyStartedError) {
-      return { workflowId, status: "already running" };
+      return { workflowId, status: "already started" };
     }
     throw err;
   }
@@ -398,6 +401,26 @@ Y la línea se mueve. Un paso que hoy necesita un agente puede ser mañana un wo
 visto suficientes ejecuciones como para escribir el camino, y al revés cuando las entradas se
 vuelven más desordenadas de lo previsto. Prefiero diseñar para que un paso pueda cambiar de lado
 sin reescribir todo lo que lo rodea, que es el argumento de verdad a favor de los híbridos.
+
+```quiz
+Cada ticket se clasifica y luego se manda a una de cuatro colas. ¿Qué construyes?
+- Un agente con cuatro herramientas, una por cola
++ Un workflow con una llamada al modelo
+- Un pipeline fijo, con una regla por palabra
+> Varía el contenido, pero no el camino. Solo la clasificación necesita un modelo; un bucle pagaría por decidir algo que ya está decidido.
+
+El worker muere después de registrarse la respuesta del agente y antes del PR. ¿Qué pasa cuando se reanuda el workflow?
+- El agente se ejecuta otra vez y puede dar otro arreglo
+- La ejecución se marca como fallida y te espera
++ Se lee la respuesta registrada y se sigue
+> El código se ejecuta otra vez desde el principio, pero las actividades terminadas devuelven lo que guarda el historial. Por eso la llamada al modelo tiene que estar en una actividad.
+
+El agente se equivoca en uno de cada cinco diagnósticos. ¿Qué hace un workflow duradero con eso?
++ Nada: hacen falta evals y una puerta
+- Reintenta el paso hasta que el diagnóstico es correcto
+- Reproduce el historial y corrige la respuesta
+> Para el motor, una respuesta equivocada con un formato válido es un éxito. La durabilidad te protege de la infraestructura, no de un mal criterio.
+```
 
 ## Para seguir aprendiendo
 

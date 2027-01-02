@@ -16,30 +16,23 @@ That "everything around" has a name now. Birgitta Böckeler's [article on martin
 
 Strip a coding agent down and what remains is a loop. The harness sends the model a prompt and a list of tools. The model answers either with text or with one or more tool calls. The harness executes the calls, appends the results and asks again. When the model answers without calling a tool, the turn is over. OpenAI's [walkthrough of the Codex agent loop](https://openai.com/index/unrolling-the-codex-agent-loop/) describes exactly this: the cycle repeats until the model stops making tool calls and writes a message for the user.
 
-```mermaid title="One turn of the agent loop"
-sequenceDiagram
-  autonumber
-  participant U as User
-  participant H as Harness
-  participant M as Model
-  participant T as Tools
-  U->>H: Task
-  H->>H: Assemble context<br/>system prompt, rules, tools
-  loop Until the model stops calling tools
-    H->>M: Messages + tool definitions
-    M-->>H: Tool call(s)
-    H->>H: Permissions, hooks, sandbox
-    H->>T: Execute
-    T-->>H: Result (trimmed)
-    H->>H: Append result to history
-  end
-  M-->>H: Final message, no tool calls
-  H-->>U: Answer + changed files
+```play title="One turn of the agent loop, with a call that gets denied"
+nodes: User | Harness | Model
+nodes: Permissions | Sandbox
+User -> Harness (task) [Harness = 1 message]: You ask for a failing test to be fixed. The harness puts its system prompt, the rules files and the list of tools in front of your message.
+Harness -> Model (prompt + tools) [Model = reading]: The model sees what is in this request and nothing else. It keeps no memory between one call and the next.
+Model -> Harness (tool call) [Model = waiting; Harness = 2 messages]: It asks to read `.env`. Nothing has happened yet: a tool call is only a request, written as JSON.
+Harness -> Permissions (may it?) [Permissions = denied]: A deny rule matches, so the file is never opened. It was the harness that said no, not the model.
+Permissions -> Harness (reason) [Harness = 3 messages]: The refusal joins the history as a tool result marked as an error. Without it, the model would not know why it got nothing.
+Harness -> Model (all of it again) [Model = reading; Permissions =]: The second call sends the three messages again, plus everything that was in front of them.
+Model -> Harness (tool call) [Model = waiting; Harness = 4 messages]: It read the reason and takes another way: run the test and look at the error.
+Harness -> Sandbox (run) [Permissions = allowed; Sandbox = ran; Harness = 5 messages]: This one is allowed. The command runs with its writes limited to the project, and its output is trimmed and added to the history.
+Model -> User (text, no tools) [Model = done; Harness = turn over]: Some calls later, the model answers without asking for a tool. That is the only signal the harness needs to stop.
 ```
 
 In code, against the Anthropic SDK, that loop is short enough to read in one go:
 
-```ts title="agent-loop.ts" {16,24}
+```ts title="agent-loop.ts" {18,24}
 import Anthropic from "@anthropic-ai/sdk";
 import { tools, execute } from "./tools"; // definitions + an executor you own
 
@@ -87,7 +80,7 @@ flowchart TB
   subgraph during["Around each tool call"]
     P["Permissions"]
     S["Sandbox"]
-    HK["Hooks"]
+    HK["Hooks<br/>before and after"]
   end
   subgraph over["Over the session"]
     SA["Sub-agents"]
@@ -97,7 +90,7 @@ flowchart TB
   L(["Agent loop"])
   C --> L
   TL --> L
-  L --> P --> S --> HK --> L
+  L --> HK --> P --> S --> L
   L --> SA
   L --> CP
   L --> PS
@@ -240,7 +233,7 @@ Comparing harnesses is mostly comparing defaults. Here are two I use, limited to
 | **Rules file** | `CLAUDE.md`; reads `AGENTS.md` when there's no `CLAUDE.md` | `AGENTS.md` |
 | **Approval** | Permission modes: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions` | `approval_policy`: `on-request`, `never` |
 | **Sandbox** | Opt-in for shell commands; Seatbelt / bubblewrap; network allowlist | `sandbox_mode`: `read-only`, `workspace-write`, `danger-full-access`; Seatbelt / bubblewrap / native Windows |
-| **Extension points** | Hooks, skills, sub-agents, MCP, plugins | MCP servers, `AGENTS.md`, `config.toml` |
+| **Extension points** | Hooks, skills, sub-agents, MCP, plugins | Hooks, skills, sub-agents, MCP, plugins |
 | **Compaction** | Automatic near the limit, or `/compact` with a focus | Compaction endpoint above a token threshold |
 
 The philosophies differ in a way that matters day to day. Codex's [sandboxing docs](https://learn.chatgpt.com/docs/sandboxing) make the sandbox the primary boundary and approval the exception for leaving it. Claude Code started from per-action approval and layered the sandbox and an auto mode on top. Neither is wrong; they fail differently. A sandbox-first harness can still do a lot of damage *inside* the workspace; an approval-first harness can train you to press "yes" without reading.
@@ -291,6 +284,26 @@ The harness can't supply judgement the model doesn't have, and it can't make a v
 Harness work also has a cost curve. Every hook adds latency to every tool call, every rule adds tokens to every request, and every sub-agent multiplies spend. For a one-off script or an exploratory spike, the built-in harness with sensible defaults is plenty; I'd only start encoding rules once I've watched the same failure happen twice. And the inner harness keeps changing under you: features move between releases, so anything you build on a specific hook or flag deserves a quick re-check after upgrades.
 
 The model is the part you rent. The harness is the part you own — which is exactly why it's worth the attention.
+
+```quiz
+The agent force-pushed twice this month, although `AGENTS.md` forbids it. What do you change?
+- Move the rule to the top of the file, in capitals
+- Move to a larger model that follows instructions better
++ Add a deny rule or a `PreToolUse` hook
+> A rules file is advice at any size. What you can't afford to see fail has to be enforced by code that runs outside the model.
+
+You turn the sandbox on and stop asking for approval inside the workspace. What can still go wrong?
++ The agent can delete uncommitted work in the project
+- Nothing: every action now stays inside a boundary
+- A shell command can write anywhere in your home folder
+> The sandbox limits how far a command reaches, and the workspace is within reach. Permissions decide whether it runs; the sandbox decides what it can touch.
+
+The linter's hook prints only "lint failed". What is the most likely result?
+- The agent fixes it anyway, because it wrote the code
++ The agent spends turns finding out what failed
+- The edit is rolled back until the error is gone
+> A sensor is only as good as its message. Name the file, the rule and the fix, and the next call can act on it. A `PostToolUse` hook runs after the edit, so it undoes nothing.
+```
 
 ## Further reading
 

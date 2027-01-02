@@ -64,7 +64,7 @@ Más o menos así:
   "module-federation": {
     "name": "modelRegistry",
     "remoteEntry": "/remoteEntry.js",
-    "exposes": { "./extensions": "./extensions.ts" }
+    "exposes": { "./App": "./src/App.tsx" }
   }
 }
 ```
@@ -83,20 +83,16 @@ El anfitrión no resuelve esas URLs en el navegador: las usa para enrutar por
 proxy desde su propio backend. Así el navegador solo habla con un origen, y las
 direcciones internas del clúster no salen de él.
 
-```mermaid title="Loading a remote through one origin"
-sequenceDiagram
-  autonumber
-  participant B as Browser
-  participant H as Host backend
-  participant M as model-registry-bff
-  B->>H: GET /
-  H-->>B: host shell + list of enabled modules
-  B->>H: GET /remote/model-registry/remoteEntry.js
-  Note over H: URL looked up in the operator's ConfigMap
-  H->>M: proxy to model-registry-bff.svc:8080
-  M-->>H: remoteEntry.js
-  H-->>B: remoteEntry.js
-  Note over B: the module renders inside the host
+```play title="Un origen, dos módulos, uno de ellos caído"
+nodes: Browser | Host backend
+nodes: model-registry-bff | ConfigMap | gen-ai-bff
+Host backend -> ConfigMap (read on startup) [Host backend = knows 2 modules]: El anfitrión arranca y lee qué módulos tiene este clúster y dónde están. Nadie lo escribió al compilar.
+Browser -> Host backend (GET /) [Browser = shell, 2 links]: El navegador recibe el armazón y la lista de módulos activos. Todavía no ha descargado código de ningún módulo.
+Browser -> Host backend (remoteEntry.js): El usuario entra en el registro. El navegador pide `/remote/model-registry/remoteEntry.js` a su propio origen.
+Host backend -> model-registry-bff (proxy) [model-registry-bff = serves its bundle]: El anfitrión traduce esa ruta a la dirección interna del `Service`. El navegador no la ve nunca.
+Host backend -> Browser (remoteEntry.js) [Browser = registry on screen]: El módulo pide React al ámbito compartido, recibe la copia del anfitrión y se pinta dentro de él.
+Browser -> Host backend (remoteEntry.js) [gen-ai-bff = not answering]: Ahora el usuario entra en el otro módulo. Mismo camino, pero esta vez su pod está caído.
+Host backend -> Browser (502) [Browser = registry still works]: La importación falla. Con una frontera de error alrededor de cada remoto, solo desaparece este módulo de la navegación. Sin ella, la consola entera se queda en blanco.
 ```
 
 > [!IMPORTANT]
@@ -145,7 +141,7 @@ venías a arreglar. Cada remoto necesita su frontera de error: el módulo que fa
 desaparece de la navegación y el resto sigue.
 
 ```tsx
-const ModelRegistry = React.lazy(() => import("modelRegistry/extensions"));
+const ModelRegistry = React.lazy(() => import("modelRegistry/App"));
 
 // One boundary per remote: if it fails, only it disappears.
 <ErrorBoundary fallback={null} onError={() => hideFromNav("modelRegistry")}>
@@ -161,3 +157,23 @@ Cuando el número de equipos que tienen que publicar sin pisarse es el problema
 que te quita el sueño. Si tu problema es otro —rendimiento, tamaño del bundle,
 organizar el código— hay respuestas más baratas, y empezar por ellas es casi
 siempre la decisión correcta.
+
+```quiz
+Cada cliente instala módulos distintos. ¿Quién debería decirle al anfitrión dónde está cada uno?
+- La configuración de build del anfitrión
++ El operador que los instala
+- El navegador, preguntando a cada servicio
+> Solo el operador sabe qué hay activo en ese clúster y cómo se llama cada `Service`. Al compilar, esa información todavía no existe.
+
+Un `remoteEntry.js` no responde y no hay frontera de error. ¿Qué ve el usuario?
++ Una consola en blanco
+- La consola sin ese módulo
+- El módulo, cargado desde otro origen
+> Un error que nadie captura desmonta todo el árbol de React. Perder solo un módulo es algo que hay que construir.
+
+Un equipo quiere React 19 y los demás siguen en la 18. ¿Qué hace?
+- Desplegar por su cuenta: para eso está Module Federation
+- Quitar `singleton` de su configuración
++ Acordar la subida con los demás
+> Lo que se volvió independiente es el despliegue, no las dependencias. Sin `singleton` habría dos copias de React en la página, y los hooks se rompen.
+```

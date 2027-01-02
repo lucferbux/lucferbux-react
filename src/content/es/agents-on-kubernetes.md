@@ -158,7 +158,7 @@ La plantilla es donde viven las decisiones de seguridad. El runtime es solo un
 campo del spec del pod; la política de red es parte de primera clase de la
 API:
 
-```yaml title="sandbox-template.yaml" {8-21,25}
+```yaml title="sandbox-template.yaml" {8-28,31}
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxTemplate
 metadata:
@@ -212,7 +212,7 @@ la plantilla.
 Después, un pool mantiene sandboxes calientes y cada sesión reclama uno con
 caducidad:
 
-```yaml title="pool-and-claim.yaml" {16-18}
+```yaml title="pool-and-claim.yaml" {17-21}
 apiVersion: extensions.agents.x-k8s.io/v1beta1
 kind: SandboxWarmPool
 metadata:
@@ -236,15 +236,15 @@ spec:
     shutdownPolicy: Delete
 ```
 
-```mermaid title="The life of a sandbox"
-stateDiagram-v2
-  [*] --> Warm: pool creates pod
-  Warm --> Claimed: SandboxClaim
-  Claimed --> Running: harness connects
-  Running --> Suspended: idle, operatingMode Suspended
-  Suspended --> Running: resume, volumes reattached
-  Running --> Expired: shutdownTime reached
-  Expired --> [*]: Delete policy
+```play title="La vida de un sandbox"
+nodes: Harness | Warm pool | Sandbox
+nodes: Pod | Volume
+Warm pool -> Pod (create) [Warm pool = 3 ready; Pod = started, idle]: El pool arranca sandboxes antes de que nadie pida uno.
+Harness -> Warm pool (SandboxClaim) [Warm pool = 2 ready; Sandbox = session-7f3a]: Una sesión reclama uno. Recibe un pod que ya está en marcha, así que no hay arranque en frío. El pool arranca otro para reponerlo.
+Harness -> Pod (run code) [Warm pool = 3 ready; Pod = running code; Volume = session files]: El harness ejecuta aquí el código generado. Lo que tenga que sobrevivir al pod va al volumen.
+Sandbox -> Pod (suspend) [Sandbox = Suspended; Pod = gone]: El usuario se va a comer. El pod desaparece y deja de gastar cómputo. El objeto y su volumen se quedan.
+Sandbox -> Pod (resume) [Sandbox = Running; Pod = new pod]: Arranca un pod nuevo y monta el mismo volumen. Los ficheros vuelven. Lo que solo estaba en memoria, no.
+Sandbox -> Pod, Volume (shutdownTime) [Sandbox = deleted; Pod = gone; Volume = gone]: El claim caduca. Con `shutdownPolicy: Delete` no queda nada que pueda encontrarse el siguiente usuario.
 ```
 
 > [!IMPORTANT]
@@ -318,20 +318,16 @@ que lo que puede hacer debería ser la intersección de lo que el agente tiene
 permitido y lo que ese usuario tiene permitido —no la unión, y desde luego no
 el rol amplio del agente usado en nombre de todo el mundo.
 
-```mermaid title="Delegated, short-lived access"
-sequenceDiagram
-  autonumber
-  participant U as User
-  participant H as Agent harness
-  participant I as Identity provider
-  participant T as Tool / MCP server
-  U->>H: task, with user session
-  H->>I: exchange agent token + user token
-  Note over I: scope = agent policy AND user rights<br/>lifetime = minutes
-  I-->>H: delegated token
-  H->>T: call tool with delegated token
-  T-->>H: result
-  Note over T: audit log names both agent and user
+```play title="Acceso delegado y de vida corta"
+nodes: User | Harness | Identity provider
+nodes: Tool server | Audit log
+User -> Harness (task) [User = may edit repo A; Harness = may edit A, B, C]: El usuario pide un cambio en el repo A. La política del agente es más amplia que los permisos del usuario.
+Harness -> Identity provider (both tokens) [Identity provider = agent AND user]: El harness manda su propio token y el del usuario, y pide uno que combine los dos.
+Identity provider -> Harness (token) [Harness = repo A, 10 min]: Lo que vuelve permite solo lo que pueden hacer los dos, y durante unos minutos.
+Harness -> Tool server (edit repo A) [Tool server = done]: La herramienta comprueba el token y hace el cambio.
+Tool server -> Audit log (record) [Audit log = agent + user]: El registro nombra a los dos: el agente que actuó y el usuario por el que actuó.
+Harness -> Tool server (edit repo B) [Tool server = refused; Audit log = agent + user, denied]: Después, un comentario en el código convence al agente de editar el repo B. Su propia política se lo permitiría. El token delegado, no.
+Harness [Harness = token expired]: Diez minutos después el token no sirve para nada, tampoco a quien lo haya podido robar.
 ```
 
 No hay ninguna primitiva de Kubernetes para ese intercambio; vive en tu
@@ -507,6 +503,26 @@ más fácil de atribuir que un comando imperativo ya ejecutado.
   mueve el problema de aislamiento a otro sitio.
 - **Nada de esto arregla una mala decisión.** Acota el daño y registra lo que
   pasó. Elegir qué debería poder hacer el agente sigue siendo cosa nuestra.
+
+```quiz
+Un agente corre dentro de gVisor y tiene un token capaz de borrar namespaces de producción. ¿Qué impide gVisor?
+- Cualquier llamada que borre un namespace
++ Que el código llegue al nodo aprovechando un bug del kernel
+- Las dos cosas, porque todas las llamadas pasan por su kernel
+> El token es válido, así que el API server obedece. El sandbox protege el nodo. Los namespaces los protegen el Role y el alcance del token.
+
+Una página web convence al agente de mandar tus datos a una URL que controla. ¿Qué control es el más sólido?
++ El pod no tiene más salida que el gateway, que rechaza esa dirección
+- Un system prompt que prohíba mandar datos fuera
+- Kata en lugar de gVisor
+> A un modelo se le puede convencer de saltarse una instrucción, y una frontera de kernel más fuerte sigue dejando salir tráfico. Sin camino de red, convencerlo no basta.
+
+Una sesión lleva una hora parada y sus ficheros siguen haciendo falta. ¿Qué haces con su sandbox?
+- Dejarlo en marcha, porque al reiniciarlo se pierden los ficheros
+- Borrar el claim y pedir otro al pool
++ Suspenderlo, y reanudarlo cuando vuelva el usuario
+> Al suspenderlo desaparece el pod y se queda el volumen, así que dejas de pagar cómputo. Un sandbox nuevo del pool empezaría vacío.
+```
 
 ## Para seguir aprendiendo
 

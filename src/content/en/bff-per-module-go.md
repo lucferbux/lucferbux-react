@@ -76,22 +76,16 @@ could not do themselves.** If they lack permission to read a resource, the
 request fails at the API server, not at a check of ours. We are not implementing
 authorisation; we are letting the component that already has it do its job.
 
-```mermaid title="One request, one client, the user's permissions"
-sequenceDiagram
-  autonumber
-  participant B as Browser
-  participant F as Module BFF
-  participant K as API server
-  B->>F: GET /api/v1/models with Bearer token
-  Note over F: secure() builds a client from that token
-  F->>K: list resources as the user
-  alt user has RBAC for them
-    K-->>F: objects
-    F-->>B: envelope with data
-  else user does not
-    K-->>F: 403 Forbidden
-    F-->>B: envelope with error
-  end
+```play title="Same code, two users, two answers"
+nodes: User A | User B
+nodes: Module BFF | API server
+User A -> Module BFF (GET + token A) [User A = waiting]: User A, who may list models, opens the screen. The browser makes one call, `GET /api/v1/models`, with their token.
+Module BFF [Module BFF = client for A]: `secure` builds a Kubernetes client from that token. It did not exist before this request.
+Module BFF -> API server (list as A) [API server = RBAC says yes]: As far as the API server can tell, it is user A who is asking. The BFF does not check anything.
+Module BFF -> User A (data) [User A = sees the table; Module BFF = no client]: The BFF keeps only the fields the screen needs and answers. The client is thrown away with the request.
+User B -> Module BFF (GET + token B) [User B = waiting; API server =]: User B opens the same screen without that permission. Same route, same handler.
+Module BFF -> API server (list as B) [Module BFF = client for B; API server = RBAC says no]: A new client, from a different token. The API server answers `403 Forbidden`.
+Module BFF -> User B (error) [User B = sees an error; Module BFF = no client]: The BFF puts the error in the envelope. Nobody wrote an `if` to decide this: it came out of the cluster's own rules.
 ```
 
 > [!WARNING]
@@ -185,3 +179,23 @@ If I had to keep one idea:
 
 > The BFF is not there to add logic. It is there so the browser does not need
 > permissions.
+
+```quiz
+A user with no permission to list models opens the models screen. What do they get?
+- The table, because the BFF reads it with its own account
+- An empty table, because the BFF filters the rows
++ An error that comes from the API server
+> The client carries the user's token, so it is the API server that says no. The BFF neither adds permissions nor checks them.
+
+You delete the `BearerTokenFile` line and try the service with your admin account. What do you notice?
++ Nothing, everything seems to work
+- Every request fails with a 401
+- The API server complains about two tokens
+> The pod's identity is now doing the reading, but an admin can see it all anyway. The test that catches this is a user who should be refused.
+
+Two fields of a resource should not reach the user. Where do you remove them?
+- In the component that draws the table
++ In the BFF, before it answers
+- In the browser, when the response is parsed
+> Once the response leaves the server, anyone can read it in the network tab. Hiding it on screen changes nothing.
+```

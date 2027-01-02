@@ -1,5 +1,101 @@
 [
   {
+    "_id": "kubernetes-apply-to-packet",
+    "title": {
+      "en": "What really happens after kubectl apply",
+      "es": "Qué pasa de verdad después de kubectl apply"
+    },
+    "description": {
+      "en": "There are many steps between a YAML file and a packet reaching your pod, and only the first ones are synchronous. Knowing who writes what turns most debugging into walking a list.",
+      "es": "Un montón de pasos entre un YAML y un paquete que llega a tu pod, y solo los primeros son síncronos. Saber quién escribe qué convierte casi toda la depuración en recorrer una lista."
+    },
+    "internalLink": "kubernetes-apply-to-packet",
+    "link": "",
+    "image": "/images/banners/kubernetes-apply-to-packet.svg",
+    "date": "2027-01-02T12:00:00Z",
+    "loaded": true
+  },
+  {
+    "_id": "client-go-informers-workqueue",
+    "title": {
+      "en": "client-go from the inside: the machine under every controller",
+      "es": "client-go por dentro: la máquina que hay debajo de cada controlador"
+    },
+    "description": {
+      "en": "controller-runtime hides a watch, a cache and a queue. I took the framework away to see what each one promises, and why your Reconcile can be so simple.",
+      "es": "controller-runtime esconde un watch, una caché y una cola. He quitado el framework para ver qué promete cada pieza, y por qué tu Reconcile puede ser tan sencillo."
+    },
+    "internalLink": "client-go-informers-workqueue",
+    "link": "",
+    "image": "/images/banners/client-go-informers-workqueue.svg",
+    "date": "2027-01-02T11:00:00Z",
+    "loaded": true
+  },
+  {
+    "_id": "vllm-from-the-inside",
+    "title": {
+      "en": "vLLM from the inside: a scheduler with a GPU attached",
+      "es": "vLLM por dentro: un planificador con una GPU enganchada"
+    },
+    "description": {
+      "en": "Serving a language model is mostly a memory problem. The KV cache, paged memory, continuous batching and the handful of flags that matter, with simulators to play with the numbers.",
+      "es": "Servir un modelo de lenguaje es sobre todo un problema de memoria. La KV cache, la memoria paginada, el lote continuo y las pocas opciones que importan, con simuladores para jugar con los números."
+    },
+    "internalLink": "vllm-from-the-inside",
+    "link": "",
+    "image": "/images/banners/vllm-from-the-inside.svg",
+    "date": "2027-01-02T10:00:00Z",
+    "loaded": true
+  },
+  {
+    "_id": "gpu-scheduling-kueue-slurm",
+    "title": {
+      "en": "Queues for GPUs: what Kueue and Slurm know that Kubernetes doesn't",
+      "es": "Colas para GPU: lo que saben Kueue y Slurm y Kubernetes no"
+    },
+    "description": {
+      "en": "The default scheduler places pods one at a time, and with training jobs that can leave every GPU taken and none working. Gang admission, quotas, backfill, and a dictionary between two worlds.",
+      "es": "El scheduler por defecto coloca los pods de uno en uno, y con entrenamientos eso puede dejar todas las GPU ocupadas y ninguna trabajando. Admisión en bloque, cuotas, backfill y un diccionario entre dos mundos."
+    },
+    "internalLink": "gpu-scheduling-kueue-slurm",
+    "link": "",
+    "image": "/images/banners/gpu-scheduling-kueue-slurm.svg",
+    "date": "2027-01-02T09:00:00Z",
+    "loaded": true
+  },
+  {
+    "_id": "gpu-data-center-basics",
+    "title": {
+      "en": "From a rack to a GPU node: the data centre a software engineer should know",
+      "es": "De un rack a un nodo con GPU: el centro de datos que debería conocer quien hace software"
+    },
+    "description": {
+      "en": "How a server with no operating system becomes a Kubernetes node, why it has four networks, and the square root that says how often to save a training job.",
+      "es": "Cómo un servidor sin sistema operativo acaba siendo un nodo de Kubernetes, por qué tiene cuatro redes, y la raíz cuadrada que dice cada cuánto guardar un entrenamiento."
+    },
+    "internalLink": "gpu-data-center-basics",
+    "link": "",
+    "image": "/images/banners/gpu-data-center-basics.svg",
+    "date": "2027-01-02T08:00:00Z",
+    "loaded": true
+  },
+  {
+    "_id": "agent-harness-trust",
+    "title": {
+      "en": "The boring half of an agent: endings, approvals and crashes",
+      "es": "La mitad aburrida de un agente: finales, permisos y caídas"
+    },
+    "description": {
+      "en": "The loop takes an afternoon. What makes an agent safe to leave alone is knowing why it stopped, what exactly a person approved, and what to do when it dies halfway through a payment.",
+      "es": "El bucle se hace en una tarde. Lo que permite dejar solo a un agente es saber por qué ha parado, qué aprobó exactamente una persona y qué hacer cuando se muere a mitad de un pago."
+    },
+    "internalLink": "agent-harness-trust",
+    "link": "",
+    "image": "/images/banners/agent-harness-trust.svg",
+    "date": "2027-01-02T07:00:00Z",
+    "loaded": true
+  },
+  {
     "_id": "harness-engineering",
     "title": {
       "en": "Harness engineering: the part of the agent that isn't the model",

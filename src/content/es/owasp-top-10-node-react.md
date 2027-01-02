@@ -10,27 +10,22 @@ featuredImage: "/images/banners/owasp-top-10-node-react.svg"
 
 El OWASP Top 10 se lee muchas veces como una lista de conceptos abstractos. En una aplicación normal de Node y React, casi todas las categorías se concretan en unas pocas líneas de código muy reconocibles.
 
+> [!NOTE]
+> Los números de este artículo son los de la lista de 2021. La edición de 2025 mueve algunos: la configuración insegura pasa a A02, los fallos criptográficos a A04 y la inyección a A05, y los componentes vulnerables entran en A03, los fallos en la cadena de suministro de software. El control de acceso sigue en A01 y la autenticación en A07. El código es el mismo.
+
 ## A01 · Control de acceso roto
 
 Es la categoría número uno por frecuencia, y casi siempre tiene la misma forma: el servidor comprueba **que estás autenticado** pero no **que ese recurso sea tuyo**.
 
-```mermaid title="Any valid token, any order"
-sequenceDiagram
-  autonumber
-  participant B as Bob (logged in)
-  participant API as API
-  participant DB as Database
-  B->>API: GET /api/orders/42 (Alice's order)
-  API->>API: requireAuth — Bob's token is valid
-  alt findById(42)
-    API->>DB: { _id: 42 }
-    DB-->>API: Alice's order
-    API-->>B: 200 with Alice's data
-  else findOne with ownership
-    API->>DB: { _id: 42, userId: bob }
-    DB-->>API: null
-    API-->>B: 404
-  end
+```play title="La misma petición, antes y después del arreglo"
+nodes: Bob | API | Database
+Bob -> API (GET order 42) [Bob = his own token]: Bob ha iniciado sesión y cambia el número de la URL. El pedido 42 es de Alice.
+API [API = token is valid]: `requireAuth` le deja pasar, y hace bien: es Bob. Nadie ha preguntado de quién es el pedido.
+API -> Database (id 42) [Database = Alice's order]: `findById(42)` lo encuentra. La consulta no sabe que Bob existe.
+API -> Bob (200) [Bob = has Alice's data]: No ha habido ningún error ni ninguna línea rara en el log. Le ha bastado con su propia cuenta.
+Bob -> API (GET order 42) [Bob = his own token; API = token is valid; Database =]: Misma petición, mismo token, ahora contra la versión corregida.
+API -> Database (id 42 and Bob) [Database = no match]: La propiedad forma parte de la consulta, así que el pedido de Alice ni se lee.
+API -> Bob (404) [Bob = learns nothing]: Recibe la misma respuesta que con un pedido que no existe.
 ```
 
 ```diff title="src/routes/orders.js"
@@ -83,6 +78,8 @@ flowchart LR
 + });
 ```
 
+El ejemplo busca la contraseña en la consulta para que quepa en dos líneas. En un login de verdad buscas al usuario por correo y comparas el hash, como en el apartado A02, más abajo.
+
 La defensa estructural es validar el esquema en el borde, con Zod o Joi, y rechazar lo que no encaje en lugar de intentar limpiarlo:
 
 ```js title="src/routes/auth.js" {3-6}
@@ -113,7 +110,8 @@ React escapa el contenido por defecto, así que el XSS clásico no aplica. Queda
 
 // 2. User-controlled URLs
 <a href={userUrl}>Profile</a>
-// javascript:alert(1) executes on click
+// javascript:alert(1) executes on click, up to React 18.
+// React 19 blocks javascript: URLs, but not a link to a phishing site.
 ```
 
 Para el segundo caso, valida el protocolo:
@@ -204,6 +202,26 @@ En este mismo sitio, el `npm audit` pasó de 39 vulnerabilidades a cero, y una d
 
 > [!CAUTION]
 > Mira qué hay en `overrides` antes de dar por bueno el resultado: una cadena de dependencias es tan segura como el pin más antiguo que alguien dejó ahí.
+
+```quiz
+Una página interna sólo está enlazada desde el menú de administración, oculto para los demás. ¿Está protegida su API?
+- Sí, nadie más conoce la URL
+- Sí, si la cookie de sesión es `httpOnly`
++ No, hasta que el servidor compruebe el rol
+> El menú está en el navegador, y cualquiera puede llamar a la API sin él. La cookie dice quién eres, no qué puedes hacer.
+
+A un login le llega `{"$ne": null}` como contraseña. ¿Qué arreglo cubre también el próximo valor raro?
++ Un esquema que sólo acepte strings
+- Quitar todos los `$` del cuerpo
+- Escapar las comillas
+> Un esquema dice qué se permite, así que no necesita conocer el ataque. Limpiar es adivinar cada truco, y aquí no había ni una comilla.
+
+Se filtra tu tabla de usuarios. ¿Por qué importa que las contraseñas usaran bcrypt y no SHA-256?
+- bcrypt sólo se descifra con tu clave
++ Cada intento le cuesta mucho más al atacante
+- Los hashes SHA-256 se pueden revertir
+> No se puede revertir ninguno de los dos: el atacante prueba y compara. SHA-256 permite miles de millones de intentos por segundo, y bcrypt es lento a propósito.
+```
 
 ## Lo mínimo viable
 

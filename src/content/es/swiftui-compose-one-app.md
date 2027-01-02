@@ -16,16 +16,17 @@ Son dos apps, escritas dos veces: SwiftUI en las plataformas de Apple y Jetpack 
 
 Los datos oficiales ya eran públicos, repartidos por dos webs técnicas: el SAIH Tajo, la telemetría horaria de la Confederación Hidrográfica, y el boletín hidrológico semanal de MITECO. Todo el backend de la app es una forma de recogerlos con un horario, comprobarlos y publicar un documento para que lo lean las apps. Funciona en planes gratuitos y no cuesta nada.
 
-```mermaid title="From official sources to two apps"
-flowchart TB
-  AS["Apps Script trigger<br/>every hour"] -- "workflow_dispatch" --> GA["GitHub Actions<br/>TypeScript jobs"]
-  SAIH[("SAIH Tajo<br/>hourly")] --> GA
-  MIT[("MITECO bulletin<br/>weekly")] --> GA
-  GA --> V{"Matches the schema<br/>and plausible?"}
-  V -- "no" --> Keep["Fail the job<br/>last good data stays"]
-  V -- "yes" --> FS[("Firestore<br/>public/snapshot")]
-  FS -- "REST, no SDK" --> iOS["SwiftUI app<br/>widgets · watch"]
-  FS -- "REST, no SDK" --> And["Compose app<br/>Glance widgets"]
+```play title="Dos ejecuciones horarias: una buena y una mala"
+nodes: Apps Script | GitHub Actions | SAIH Tajo
+nodes: Validator | Firestore | Both apps
+Apps Script -> GitHub Actions (dispatch) [GitHub Actions = job running; Firestore = 13h reading; Both apps = 13h reading]: Cada hora, un disparador arranca el trabajo en TypeScript.
+GitHub Actions -> SAIH Tajo (fetch) [SAIH Tajo = 48%, 14h]: Recoge la última lectura horaria. El boletín semanal de MITECO llega de la misma forma, en su propio trabajo.
+GitHub Actions -> Validator (snapshot) [Validator = valid, plausible]: La instantánea se comprueba dos veces: contra el esquema y contra lo que puede hacer un embalse.
+Validator -> Firestore (publish) [Firestore = 14h reading; GitHub Actions = job done]: Se sustituye un documento, `public/snapshot`.
+Firestore -> Both apps (REST) [Both apps = 14h reading]: SwiftUI y Compose leen el mismo documento, sin SDK.
+GitHub Actions -> Validator (snapshot) [SAIH Tajo = 3%, 15h; Validator = valid, implausible; GitHub Actions = job running]: Supón que una hora después el sensor dice 3 %. El JSON es perfecto. El embalse no puede haberse vaciado en una hora.
+Validator -> GitHub Actions (reject) [GitHub Actions = job failed]: No se escribe nada, y el trabajo falla donde yo lo veo.
+Firestore -> Both apps (REST) [Both apps = 14h, still good]: Las apps siguen mostrando la última lectura buena, con su hora. A las seis horas la marcan como desfasada.
 ```
 
 Dos cosas de ese diagrama no estaban en la primera versión.
@@ -259,6 +260,26 @@ La lista honesta:
 - **El backend depende de una fuente sin contrato publicado.** El JSON del SAIH no está documentado; `make live-check` es lo que me dice que sigue funcionando.
 
 Para una app de una pantalla con mucha superficie de plataforma, compartir un contrato en lugar de código fue la medida justa. Para una app con mucha lógica de negocio y poca integración con la plataforma, lo pensaría de otra forma.
+
+```quiz
+No te gusta el nombre de un campo de la instantánea. La versión 1.0 está instalada en teléfonos que quizá no se actualicen nunca. ¿Qué haces?
+- Renombrarlo, y subir `schemaVersion` a 2
+- Renombrarlo y publicar las dos apps el mismo día
++ Dejarlo, o añadir al lado un campo nuevo y opcional
+> Las apps 1.0 rechazan cualquier versión que no sea la 1, y no puedes obligar a nadie a actualizar. Mientras existan, el esquema solo puede crecer.
+
+Alguien cambia el tipo de un campo en el backend y en el esquema, y se olvida del modelo de Kotlin. ¿Dónde se nota?
++ En los tests de Android, al decodificar el fixture compartido
+- En el compilador de Kotlin
+- En el teléfono del primer usuario
+> El fixture sale del backend, así que ya trae el tipo nuevo. El compilador no puede saberlo, porque nada lo conecta con el JSON.
+
+Falla una actualización, y la app tiene una instantánea de hace una hora. ¿Qué debería mostrar la pantalla?
+- Un error, para que el usuario lo sepa
++ La instantánea, con su hora
+- Un indicador de carga hasta que vuelva la red
+> Un nivel de hace una hora sigue siendo útil, y la hora al lado lo hace honesto. `failed` es solo para cuando no hay absolutamente nada que mostrar.
+```
 
 ## Para seguir aprendiendo
 

@@ -101,13 +101,18 @@ That `healthcheck` with `condition: service_healthy` avoids the classic: the API
 
 Here's the mental shift. In compose you say "run this". In Kubernetes you declare "I want three healthy replicas of this image, reachable under this name", and the controller keeps making that true — now and in a month.
 
-```mermaid title="The reconcile loop: you edit the desired state, the controller does the rest"
-flowchart TB
-  D["Desired state<br/>replicas: 3"] --> C{"Controller<br/>compares"}
-  O["Observed state<br/>2 pods running"] --> C
-  C -- "differs" --> A["Act<br/>create 1 pod"]
-  A -- "changes" --> O
-  C -- "matches" --> W(["Wait for the next change"])
+```play title="You declare three pods, and weeks later one disappears"
+nodes: You | API server | ReplicaSet ctrl
+nodes: Scheduler | Kubelet | Pods
+You -> API server (apply) [API server = wants 3; Pods = none]: You say what you want: three replicas. This is the last thing you do in this story.
+API server -> ReplicaSet ctrl (watch) [ReplicaSet ctrl = wants 3, sees 0]: The controller compares what you want with what there is.
+ReplicaSet ctrl -> API server (create 3) [Pods = 3 pending]: Three are missing, so it creates three pods. For now they are only records in the API server.
+Scheduler -> API server (assign nodes) [Pods = 3 assigned]: The scheduler picks a node for each one.
+Kubelet -> Pods (start) [Pods = 3 ready; ReplicaSet ctrl = wants 3, sees 3]: The kubelet on each node starts its containers. Both numbers match, so nobody does anything else.
+Kubelet -> Pods (evict) [Pods = 2 ready]: Weeks later a node runs short of memory and its kubelet evicts one of the pods.
+API server -> ReplicaSet ctrl (watch) [ReplicaSet ctrl = wants 3, sees 2]: It is the same comparison as on the first day. Nobody had to write a case for "a pod was evicted".
+ReplicaSet ctrl -> API server (create 1) [Pods = 2 ready, 1 pending]: One is missing, so it creates one.
+Kubelet -> Pods (start) [Pods = 3 ready; ReplicaSet ctrl = wants 3, sees 3]: There are three again, and you did not have to notice.
 ```
 
 | | docker-compose | Kubernetes |
@@ -140,9 +145,9 @@ spec:
             requests: { cpu: 100m, memory: 128Mi }
             limits:   { memory: 256Mi }
           readinessProbe:
-            httpGet: { path: /healthz, port: 3000 }
+            httpGet: { path: /readyz, port: 3000 }    # checks dependencies
           livenessProbe:
-            httpGet: { path: /healthz, port: 3000 }
+            httpGet: { path: /healthz, port: 3000 }   # only the process itself
             initialDelaySeconds: 15
 ---
 apiVersion: v1
@@ -167,6 +172,12 @@ flowchart TB
 ```
 
 The Deployment never runs a pod itself: it owns a ReplicaSet per version of the template, and that is what makes a rollback possible. The Service doesn't know about the Deployment at all — it matches pods by label.
+
+An update uses the same pieces. Change the image and the Deployment creates a second ReplicaSet, then raises the new one while it lowers the old one. Two numbers under `strategy.rollingUpdate` set the pace: `maxSurge` is how many pods may exist above `replicas`, and `maxUnavailable` is how many may be missing. Both default to 25%, with the surge rounded up and the other one rounded down, so with three replicas you get one extra pod and none missing. A new pod only counts once its readiness probe passes.
+
+```sim rollout title="Six replicas, from v1 to v2"
+Step through it with one extra pod and none missing. Then set `maxSurge` to 0 and `maxUnavailable` to 1, and look at the fewest pods serving at any point.
+```
 
 Four decisions that save incidents:
 
@@ -233,8 +244,28 @@ flowchart TB
 ```bash title="CI deploy step"
 cd k8s/overlays/production
 kustomize edit set image registry.example.com/api:1.4.3
-kubectl diff -k .   # review exactly what changes
+kubectl diff -k . || [ $? -eq 1 ]   # exits 1 when there are changes, which is not an error
 kubectl apply -k .
+```
+
+```quiz
+The database goes slow, and the liveness probe of your API runs a query. What happens?
+- The pods stop receiving traffic until the database recovers
++ Kubernetes restarts pods that were working, on every node
+- Nothing, because the process is still alive
+> Liveness means "restart me". The restarts do not fix the database, and when the pods come back they all connect to it at once.
+
+The cluster has no room for one more pod. You update with `maxSurge: 1` and `maxUnavailable: 0`. What happens?
++ The new pod stays pending, the old ones keep serving, and the rollout waits
+- Kubernetes removes an old pod to make room
+- The API server rejects the update
+> It may not remove an old pod until a new one is ready, and the new one cannot start. Nobody loses service, but the update does not move until there is room.
+
+You build one image for staging and another for production, from the same commit. What have you lost?
+- Nothing, the code is the same
+- Only build time
++ The certainty that what you tested is what you deploy
+> A base image or a dependency can change between two builds. Build once, and change only the `ConfigMap` and the `Secret`.
 ```
 
 ## The order I recommend

@@ -34,12 +34,16 @@ What works is treating each phase as a separate job, with its own context and it
 
 The artifact between phases is what makes it work. A markdown plan, a diff, a suite's output. Each is small, reviewable by a person, and carries none of the previous step's mess.
 
-```mermaid title="Four jobs, three artifacts between them"
-flowchart LR
-  PL["Plan<br/>read-only session"] -- "plan.md" --> IM["Implement<br/>fresh session"]
-  IM -- "diff" --> RV["Review<br/>clean session"]
-  PL -. "plan.md" .-> RV
-  RV -- "findings" --> VE["Verify<br/>tests · lint · build"]
+```play title="Four jobs, and what each one starts with"
+nodes: Plan | Implement
+nodes: Review | Verify
+Plan [Plan = full of exploration]: It reads the repository, follows dead ends and asks you questions. It changes nothing.
+Plan -> Implement (plan.md) [Plan = closed; Implement = 40 lines of plan]: Only the plan crosses. The dead ends stay behind, and so does anything you forgot to write down.
+Implement [Implement = plan + its own noise]: It tries one thing, it fails, it tries another. That noise is now in its window.
+Implement -> Review (diff) [Review = diff and plan only]: The reviewer gets the diff and `plan.md`. It doesn't know which attempts failed, so it can't excuse them.
+Review -> Verify (a finding) [Review = given X, returns Y; Verify = it happens]: The finding comes with an input, so a command can settle it. No model has an opinion here.
+Verify -> Implement (failing case) [Implement = fixes one thing]: What goes back is one case that fails, not a discussion.
+Implement -> Verify (new diff) [Verify = pass]: Tests, linter and build pass. The case stays as a test.
 ```
 
 What each session is allowed to see is the whole design:
@@ -133,6 +137,26 @@ sequenceDiagram
     T-->>You: Correct output
     Note over You,T: An opinion. Discard it.
   end
+```
+
+```quiz
+You ask the session that wrote the code to review it, and it finds nothing. What does that tell you?
++ Very little: it is judging its own reasons
+- That the code is probably fine, as it knows it best
+- That you need a larger model for reviews
+> Its window holds the justification for each decision. A clean session that only sees the diff and the plan has nothing to defend.
+
+The implementation session starts opening files that the plan doesn't mention. What do you fix?
+- The session: tell it to keep to the plan
++ The plan, which was missing something
+- The split: plan and implement in the same session
+> It is rebuilding what the handoff should have carried, and it may decide something else. Add the files and the traps to the plan, and start again from it.
+
+Which two jobs can run at the same time?
+- Two fixes in different functions of one file
+- Renaming a hook, and adding a screen that uses it
++ Two reviews of the same diff
+> Both reviews only read. In the other two, both jobs may write the same file, and somebody has to sort that out by hand.
 ```
 
 ## What to take away

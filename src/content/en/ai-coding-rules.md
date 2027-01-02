@@ -100,14 +100,15 @@ This is the failure that does the most damage, and it's silent. A rules file des
 
 In this repository, `AGENTS.md` claimed for months that deployment was Firebase Hosting. The workflow had been deleted long before and the site was on Netlify. Any assistant reading that file was reasoning about infrastructure that didn't exist.
 
-```mermaid title="The life of a rule"
-stateDiagram-v2
-  [*] --> True: written, with its why
-  True --> Fixed: someone fixes the problem
-  Fixed --> Deleted: rule removed in the same commit
-  Fixed --> Stale: rule left behind
-  Stale --> Misleading: assistant trusts it
-  Deleted --> [*]
+```play title="How a true rule starts to do harm"
+nodes: You | AGENTS.md
+nodes: Code | Assistant
+You -> AGENTS.md (a rule) [AGENTS.md = Firebase Hosting; Code = Firebase Hosting]: The file says where the site is deployed. It is true the day you write it.
+You -> Code (move to Netlify) [Code = Netlify]: The site moves and the old workflow is deleted. Everything works, so nothing reminds you of the rules file.
+AGENTS.md -> Assistant (read at the start) [Assistant = believes Firebase]: Every new session reads the rule first and trusts it. It has no reason to doubt it.
+Assistant -> Code (a change) [Code = Netlify, dead config]: Ask it for a new redirect, for example, and it can put it in `firebase.json`. It looks right, and no visitor will ever reach it.
+You -> AGENTS.md (fix the rule) [AGENTS.md = Netlify]: The fix is one line. In the same commit as the move, the previous two steps would not exist.
+AGENTS.md -> Assistant (read at the start) [Assistant = knows Netlify]: The next session starts from what is true now.
 ```
 
 > [!IMPORTANT]
@@ -128,6 +129,20 @@ unmodified tree first with `npm run visual:baseline`.
 ```
 
 An assistant that knows how to verify itself stops proposing changes and starts proposing checked changes. That's the difference between a suggestion and a patch.
+
+```quiz
+Which of these deserves a line in the rules file?
+- Components live in `src/components`
++ `legacy/` is still used in production
+- Write clean code, with meaningful names
+> The folder's name suggests the opposite of the truth, and that is what a rule is for. The first can be seen by listing the folder, and the third changes no decision.
+
+Somebody fixes the problem that a rule warned about. What goes in that commit?
+- Only the fix; the rules are reviewed every quarter
+- The fix, and a note that the rule is now less important
++ The fix, and the rule deleted
+> From that commit on, the rule is false, and the assistant will believe it in every session until somebody notices.
+```
 
 ## The acid test
 

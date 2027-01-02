@@ -12,7 +12,7 @@ In the full-stack workshop this is the part that generates the most argument, an
 
 ## What a JWT is and isn't
 
-A JSON Web Token is three Base64 parts separated by dots: header, payload and signature. The surprising part is that **the payload is not encrypted**. It's encoded, which is not the same thing.
+A JSON Web Token is three Base64url parts separated by dots: header, payload and signature. The surprising part is that **the payload is not encrypted**. It's encoded, which is not the same thing.
 
 ```mermaid title="header.payload.signature"
 flowchart LR
@@ -50,7 +50,7 @@ const token = jwt.sign(
 );
 ```
 
-And when verifying, **pin the algorithm**. Omitting it opens a whole family of attacks where an attacker sets the header to `alg: "none"` and the library accepts an unsigned token:
+And when verifying, **pin the algorithm**. Omitting it leaves the choice to the token's own header, which the attacker writes. That has opened a whole family of attacks, starting with `alg: "none"` and libraries that accepted an unsigned token. `jsonwebtoken` rejects that one today, but pinning costs one line:
 
 ```js
 jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
@@ -60,7 +60,7 @@ jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
 
 **`localStorage`** is convenient: read it with JavaScript, send it in an `Authorization` header. The problem is exactly that — JavaScript reads it. **All** the JavaScript on the page, including whatever arrives through a compromised dependency or an XSS. One malicious script and the token is gone.
 
-**An `httpOnly` cookie** is not reachable from JavaScript, so XSS cannot steal it. In exchange, the browser sends it automatically on every request to your domain, including ones another site originated — which is the door CSRF walks through.
+**An `httpOnly` cookie** is not reachable from JavaScript, so XSS cannot steal it (it can still send requests from your page while it is open). In exchange, the browser sends it automatically on every request to your domain, including ones another site originated — which is the door CSRF walks through.
 
 | | `localStorage` | `httpOnly` cookie |
 | --- | --- | --- |
@@ -83,23 +83,18 @@ res.cookie("token", token, {
 
 `sameSite: "lax"` stops the cookie being sent on requests originated by another site, except top-level GET navigation. That covers classic form-based CSRF.
 
-```mermaid title="A CSRF attempt against a sameSite=lax cookie"
-sequenceDiagram
-  autonumber
-  participant U as Your browser
-  participant E as evil.example
-  participant API as Your API
-  U->>E: Visit the page
-  E-->>U: Hidden form that auto-submits
-  U->>API: POST /api/account/delete
-  Note over U,API: Cross-site POST — the browser leaves the token cookie out
-  API-->>U: 401
-  U->>API: Top-level GET link from evil.example
-  Note over U,API: Cookie IS sent — so GET must never change state
+```play title="A CSRF attempt against a sameSite=lax cookie"
+nodes: evil.example | Browser | Your API
+Browser -> evil.example (visit) [Browser = token cookie, lax]: You are logged in to your site, and in another tab you open a page that you should not.
+evil.example -> Browser (hidden form) [evil.example = waits]: The page carries a form that submits itself. Its target is your API.
+Browser -> Your API (POST, no cookie) [Your API = no token]: Another site started this POST, so the browser sends it without the cookie.
+Your API -> Browser (401) [Your API = nothing deleted]: To the API it is a stranger. With `sameSite: "none"` it would have been you.
+evil.example -> Browser (link) [evil.example = tries a link]: Second try: a normal link to your site. You click it.
+Browser -> Your API (GET + cookie) [Your API = it is you]: `lax` does send the cookie when you navigate. If a `GET` deletes something, it has just been deleted.
 ```
 
 > [!CAUTION]
-> If you need `sameSite: "none"` because the front end is on another domain, then you do need an explicit anti-CSRF token. `lax` also assumes no `GET` endpoint changes anything.
+> If you need `sameSite: "none"` because the front end is on another site (`app.example.com` and `api.example.com` count as the same one), then you do need an explicit anti-CSRF token. `lax` also assumes no `GET` endpoint changes anything.
 
 ## Refresh, and actually signing out
 
@@ -110,34 +105,26 @@ A one-hour token with no renewal forces a fresh login every hour. A thirty-day t
 
 That last point is what makes a real sign-out possible. A JWT is valid until it expires: there's no way to invalidate it, because the server keeps nothing. If the refresh token *is* in the database, signing out is deleting that row, and the access token expires on its own in fifteen minutes.
 
-```mermaid title="Login, refresh and logout"
-sequenceDiagram
-  autonumber
-  participant B as Browser
-  participant API as API
-  participant DB as Database
-  B->>API: POST /api/auth/login
-  API->>DB: Save refresh token
-  API-->>B: Set-Cookie token (path=/, 15 min)<br/>Set-Cookie refresh (path=/api/auth/refresh)
-  B->>API: GET /api/orders + token cookie
-  API-->>B: 200
-  Note over B,API: 15 minutes later
-  B->>API: GET /api/orders + expired token
-  API-->>B: 401
-  B->>API: POST /api/auth/refresh + refresh cookie
-  API->>DB: Is this refresh token still there?
-  DB-->>API: Yes
-  API-->>B: Set-Cookie token (new, 15 min)
-  B->>API: POST /api/auth/logout
-  API->>DB: Delete the user's refresh tokens
-  API-->>B: 204 + clear both cookies
+```play title="Login, refresh and logout: who holds what"
+nodes: Browser | API | Database
+Browser -> API (login) [Browser = email, password]: The password travels once. From here on, cookies do the work.
+API -> Database (refresh) [Database = refresh token]: The API signs an access token and keeps nothing of it. It does save the refresh token.
+API -> Browser (2 cookies) [Browser = access + refresh]: Two `httpOnly` cookies: access lasts 15 minutes, refresh much longer.
+Browser -> API (orders + access) [API = checks signature]: A normal request. Only the access cookie travels: the path of the other one keeps it at home.
+Browser -> API (orders + access) [Browser = expired + refresh; API = answers 401]: 15 minutes later, the same request fails. The user has not noticed anything yet.
+Browser -> API (refresh) [API = has the refresh]: The client calls `/api/auth/refresh`, the only path where that cookie is sent.
+API -> Database (still there) [API = found the row]: This is the only time the database has a say. If you had deleted the row, it would end here.
+API -> Browser (new access) [Browser = access + refresh; API =]: Another 15 minutes, and the client repeats the request that failed.
+API -> Database, Browser (logout) [Database = no tokens; Browser = no cookies]: Sign-out deletes the row and both cookies. A copied access token still works until it expires.
 ```
 
 The refresh endpoint is where the database earns its place: a token that isn't in the table gets nothing.
 
-```js title="src/routes/auth.js" {2-3}
+```js title="src/routes/auth.js" {3-5}
 app.post("/api/auth/refresh", async (req, res) => {
-  const stored = await RefreshToken.findOne({ token: req.cookies?.refresh });
+  // String(): cookie-parser turns "j:{...}" cookies into objects, and { $ne: null } matches any row
+  const sent = String(req.cookies?.refresh ?? "");
+  const stored = await RefreshToken.findOne({ token: sent });
   if (!stored || stored.expiresAt < new Date()) return res.sendStatus(401);
 
   const user = await User.findById(stored.userId);
@@ -199,6 +186,26 @@ An endpoint that checks the token but not ownership lets any valid user read any
 ```
 
 Returning 404 rather than 403 is deliberate: a 403 confirms the resource exists.
+
+```quiz
+An employee leaves and you delete their refresh tokens. Their laptop is still open. What can it do?
+- Nothing from that moment
++ Use the API until the access token expires
+- Renew one last time
+> The API checks the signature of the access token, not the database. That is why it lasts 15 minutes and not a day.
+
+You move the token from `localStorage` to an `httpOnly` cookie. What does a script injected in your page lose?
+- Any way to call your API
+- Nothing, it can read both
++ The chance to take the token away
+> It can still make requests from the page while it is open. What it cannot do is copy the token and use it from another machine for as long as it lasts.
+
+`GET /api/account/unsubscribe` changes data, and your cookie is `sameSite: "lax"`. Is it safe from CSRF?
++ No, a link is enough
+- Yes, `lax` covers every cross-site request
+- Yes, because a GET has no body
+> `lax` lets the cookie through when someone follows a link. Anything that changes data goes in a POST, PUT or DELETE.
+```
 
 ## The minimum
 

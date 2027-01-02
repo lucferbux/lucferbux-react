@@ -118,6 +118,15 @@ const en = {
     copiedCode: "Copied",
     copyCodeLabel: "Copy code",
     diagram: "Diagram",
+    sim: "Try it",
+    player: {
+      previous: "Previous step",
+      next: "Next step",
+      play: "Play",
+      pause: "Pause",
+      replay: "Play again",
+    },
+    quiz: { title: "Check yourself", right: "Right.", wrong: "Not quite." },
     anchor: "Link to this section",
     callout: {
       note: "Note",

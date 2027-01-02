@@ -104,6 +104,18 @@ expect(screen.getByText("Error")).not.toBeInTheDocument();    // never passes: g
 expect(await screen.findByText("Saved")).toBeInTheDocument(); // after a request
 ```
 
+```play title="Qué hace findBy mientras la petición está en vuelo"
+nodes: Test | Component
+nodes: API mock | DOM
+Test -> Component (click) [Component = saving]: El test hace clic en Save, como haría una persona.
+Component -> API mock (save) [API mock = pending promise; DOM = Saving…]: El componente pide guardar y muestra un texto de carga. La promesa no se ha resuelto.
+Test -> DOM (getByText) [Test = getBy would throw]: Con `getByText("Saved")` el test acaba aquí. Mira una vez, no encuentra nada y lanza.
+Test -> DOM (findByText) [Test = findBy, retrying]: Con `findByText` no encontrarlo todavía no es un fallo. Devuelve una promesa y sigue mirando.
+API mock -> Component (resolved) [API mock = resolved; Component = saved]: El mock responde y el componente actualiza su estado.
+Component -> DOM (render) [DOM = Saved]: Cambia el texto. `findBy` vuelve a mirar con cada cambio del DOM, y cada 50 ms por si acaso.
+DOM -> Test (element) [Test = passes]: Lo ha encontrado y la promesa se resuelve. Si hubiera pasado un segundo sin aparecer, habría fallado aquí.
+```
+
 > [!CAUTION]
 > `getBy` dentro de una aserción con `.not` no puede pasar nunca: si el elemento no está, `getBy` lanza antes de que `expect` llegue a verlo. La ausencia siempre es `queryBy`.
 
@@ -198,3 +210,23 @@ Con el filtro de arriba, el sabotaje es una línea:
 
 > [!TIP]
 > Yo lo hago siempre al escribir el primer test de un módulo, y me ha ahorrado más de una suite verde que no comprobaba absolutamente nada.
+
+```quiz
+Un modal se cierra tras una petición y quieres comprobar que su título ya no está. ¿Cuál es la buena?
+- `getBy` con `.not`
++ `queryBy` con `.not`, dentro de `waitFor`
+- `await findBy` con `.not`, porque ya espera
+> `queryBy` es la única que sabe decir «no está», y `waitFor` le da tiempo a desaparecer. Las otras dos necesitan encontrar antes el elemento.
+
+Mueves el filtrado del componente a un hook y fallan tres tests. La pantalla funciona igual. ¿Qué te dice eso?
+- Que el hook tiene un bug
+- Que hay que mockear el hook
++ Que esos tests miraban por dentro
+> Si el usuario ve lo mismo, un test sobre lo que ve el usuario no debería enterarse. Esos tres estaban atados a cómo estaba construido.
+
+`getByRole("button", { name: /delete/i })` no encuentra tu botón de icono. ¿Qué haces?
++ Darle al botón un nombre accesible
+- Cambiar a `getByTestId`
+- Buscar la clase del icono
+> El test ha encontrado un problema real: un lector de pantalla tampoco puede nombrar ese botón. Las otras dos opciones ponen el test en verde y dejan el problema donde estaba.
+```

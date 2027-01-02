@@ -161,7 +161,7 @@ and products show `v1alpha1`, which is still served). The
 [KServe samples](https://github.com/kserve/kserve/tree/master/docs/samples/llmisvc)
 look like this:
 
-```yaml title="llminferenceservice.yaml" {8,10-13}
+```yaml title="llminferenceservice.yaml" {10-13}
 apiVersion: serving.kserve.io/v1alpha2
 kind: LLMInferenceService
 metadata:
@@ -239,7 +239,7 @@ spec:
 An `HTTPRoute` then uses the pool as a backend, exactly where you would
 normally put a Service:
 
-```yaml title="httproute.yaml" {12-14}
+```yaml title="httproute.yaml" {13-16}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -264,21 +264,16 @@ The mechanism is Envoy's
 "inference gateway": it streams the request to the EPP, the EPP answers with
 the pod to use, and the gateway sends it there.
 
-```mermaid title="One request through the inference gateway"
-sequenceDiagram
-  autonumber
-  participant C as Client
-  participant G as Gateway
-  participant E as Endpoint Picker
-  participant P as vLLM pod B
-  C->>G: POST /v1/chat/completions
-  G->>E: ext-proc: headers and body
-  Note over E: filter pods in the pool<br/>score prefix match, queue, KV cache
-  E-->>G: route to pod B
-  G->>P: forward request
-  P-->>G: streamed tokens
-  G-->>C: streamed tokens
-  Note over E,P: EPP keeps scraping metrics from every pod
+```play title="One request through the inference gateway"
+nodes: Client | Gateway | Endpoint Picker
+nodes: vLLM pod A | vLLM pod B | vLLM pod C
+Endpoint Picker -> vLLM pod A, vLLM pod B, vLLM pod C (metrics) [vLLM pod A = queue 0, no prefix; vLLM pod B = queue 1, has prefix; vLLM pod C = queue 9, has prefix]: This goes on all the time, with or without requests: the picker keeps track of each pod's queue, its KV cache and the prefixes it holds.
+Client -> Gateway (POST) [Gateway = holding request]: Turn five of a conversation arrives. Most of the prompt is the four turns before it.
+Gateway -> Endpoint Picker (ext-proc) [Endpoint Picker = scoring]: The gateway does not choose. It sends the headers and the body to the picker and waits.
+Endpoint Picker [Endpoint Picker = pod B wins]: Pod A is free but would read the whole prompt again. Pod C has the prefix but nine requests are waiting. B has the prefix and almost no queue.
+Endpoint Picker -> Gateway (use pod B) [Gateway = sending to pod B]: The answer is only an address. The picker never carries the tokens.
+Gateway -> vLLM pod B (request) [vLLM pod B = skips most prefill]: Pod B already has the first four turns in its cache, so it only computes the new one.
+vLLM pod B -> Gateway (tokens) [Gateway = streaming; vLLM pod B = longer prefix]: Tokens stream to the client through the gateway. Turn six will find an even longer prefix here.
 ```
 
 One thing that is easy to miss if your mental model is from 2025: as of
@@ -301,7 +296,7 @@ configured with an `EndpointPickerConfig`, whose API graduated to
 [router's architecture doc](https://github.com/llm-d/llm-d-router/blob/main/docs/architecture.md),
 scores pods by how much of the prompt's prefix they already hold:
 
-```yaml title="epp-config.yaml" {4-9}
+```yaml title="epp-config.yaml" {4-10}
 apiVersion: llm-d.ai/v1
 kind: EndpointPickerConfig
 plugins:
@@ -347,17 +342,18 @@ prefill workers process prompts and hand the resulting KV cache to decode
 workers over a fast interconnect (NVIDIA's NIXL library, over RDMA where
 available), and decode workers stream the tokens.
 
-```mermaid title="Disaggregated prefill and decode"
+```mermaid title="Two pools, scaled independently"
 flowchart TB
-  R["Request"] --> EPP["Endpoint Picker<br/>disagg profile"]
-  EPP -- "1. pick decode pod" --> D["Decode pod<br/>with routing sidecar"]
-  D -- "2. send prompt" --> P["Prefill pod"]
-  P -- "3. KV cache over NIXL / RDMA" --> D
-  D -- "4. stream tokens" --> R
-  subgraph pools["Scaled independently"]
-    P
-    D
+  EPP["Endpoint Picker<br/>disagg profile"]
+  subgraph prefill["Prefill pool: compute-bound"]
+    P["Prefill pods"]
   end
+  subgraph decode["Decode pool: memory-bandwidth-bound"]
+    D["Decode pods<br/>with routing sidecar"]
+  end
+  EPP -. "picks one of each" .-> P
+  EPP -. "picks one of each" .-> D
+  P -- "KV cache over NIXL / RDMA" --> D
 ```
 
 In KServe, this is the `prefill` section of an `LLMInferenceService`: a second
@@ -490,25 +486,17 @@ only be as responsive as the slowest of these four steps.
 
 ## The whole request, end to end
 
-```mermaid title="From client to token, with a disaggregated deployment"
-sequenceDiagram
-  autonumber
-  participant C as Client
-  participant G as Gateway
-  participant E as EPP
-  participant D as Decode pod
-  participant P as Prefill pod
-  C->>G: chat completion, long prompt
-  G->>E: which endpoint?
-  Note over E: flow control: admit or queue by priority
-  E-->>G: decode pod D, prefill pod P
-  G->>D: request
-  D->>P: prefill this prompt
-  P-->>D: KV cache blocks
-  loop every token
-    D-->>C: streamed token
-  end
-  Note over D: prefix stays in D's cache<br/>for the next turn
+```play title="From client to token, with a disaggregated deployment"
+nodes: Client | Gateway | Endpoint Picker
+nodes: Prefill pod | Decode pod
+Client -> Gateway (long prompt) [Gateway = holding request]: A chat completion arrives with a very long prompt.
+Gateway -> Endpoint Picker (which pods) [Endpoint Picker = admitted]: Flow control comes first: the request is admitted now, or it waits according to its priority.
+Endpoint Picker -> Gateway (two pods) [Endpoint Picker = picked one of each]: The picker answers with a decode pod and a prefill pod.
+Gateway -> Decode pod (request) [Decode pod = has no KV cache; Gateway = waiting]: The request goes to the decode pod first. Its sidecar sees that another pod has to do the prefill.
+Decode pod -> Prefill pod (prompt) [Prefill pod = computing prefill]: The prefill pod reads the whole prompt in one pass. Meanwhile, the decode pod goes on writing other people's answers.
+Prefill pod -> Decode pod (KV cache) [Prefill pod = next prompt; Decode pod = has the KV cache]: The KV cache crosses the network. This is the price of splitting the work, and the reason for RDMA.
+Decode pod -> Gateway (tokens) [Decode pod = decoding; Gateway = streaming]: Now it writes the answer, one token at a time, and the gateway passes each one to the client.
+Decode pod [Decode pod = keeps the prefix; Gateway = idle]: The prefix stays in its cache, so the next turn of this conversation should come back here.
 ```
 
 ## What is still immature
@@ -536,6 +524,26 @@ I would not want anyone to read this as "solved". Some honest caveats:
   to a handful of users, a single vLLM Deployment behind a Service is a
   perfectly reasonable answer. The stack earns its keep with many replicas,
   many models, shared prefixes and expensive GPUs.
+
+```quiz
+First tokens take longer every minute, and CPU usage sits at 15%. The HPA scales on CPU. What does it do?
+- It adds replicas, because latency is going up
++ Nothing: for the HPA this server is almost idle
+- It removes the slow replica and starts another
+> The GPU is full and requests are queueing, and CPU usage shows neither. `vllm:num_requests_waiting` does.
+
+Every request starts with the same long system prompt. The picker scores pods by prefix and by nothing else. What happens?
++ The requests pile up on one pod while the others wait for work
+- They spread evenly, because every pod ends up with the prefix
+- The prefix stops mattering, because it is the same for everyone
+> The first pod to hold the prefix keeps winning, so the others never get the chance to cache it. That is why the prefix is weighed against queue and cache usage.
+
+A 7B model, short prompts, one team using it. Would you split prefill and decode?
+- Yes, each phase always wants its own hardware
+- Yes, but only if the two pools have the same size
++ No, I would start with both in the same pod and measure
+> With short prompts there is little prefill to save, and moving the KV cache has a cost of its own. Long prompts, large models and high traffic change the answer.
+```
 
 ## Further reading
 

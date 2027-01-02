@@ -73,7 +73,7 @@ public enum AccountCrypto {
 
 The stored record keeps metadata (issuer, account name, digits, period) in the clear and the secret material sealed. Until 4.4 that split was wrong: the PIN prefix sat in a plaintext `prefix` field, locally and in CloudKit. Now it goes into `encryptedPrefix`, sealed with the same key, and the plaintext field is still read for older data but never written again:
 
-```swift title="Shared/Model/AccountStore.swift" {6,9}
+```swift title="Shared/Model/AccountStore.swift" {7,10}
 public init(model: OtpModel, key: SymmetricKey, createdDate: Date = .now) throws {
     let sealedPrefix = try model.prefix.flatMap { prefix -> Data? in
         prefix.isEmpty ? nil : try AccountCrypto.seal(Data(prefix.utf8), using: key)
@@ -119,6 +119,18 @@ Second, a key is never thrown away. When a different shared key replaces the mir
 
 This is the finding that worried me most, and it's worth telling precisely. The old code looked up the key, and if the lookup failed, created a new one. On a locked device the Keychain read fails, and that failure looked exactly like a first run. So the app would mint a fresh key, delete the synchronizable item (which, as above, propagates the deletion to every device) and overwrite the file mirror. Every existing record was now sealed with a key that no longer existed anywhere.
 
+```play title="A locked phone, before the fix"
+nodes: App | iCloud Keychain | Other devices
+nodes: Key mirror | Records
+App -> iCloud Keychain (read key) [iCloud Keychain = key A; Other devices = key A; Key mirror = key A; Records = sealed with key A]: The phone is locked and the app asks for the key. Everything is in order: one key, in every place.
+iCloud Keychain -> App (error) [App = sees no key]: The key is there, but it can't be read right now. The old code took any error as "there is no key".
+App [App = mints key B]: No key means a first run, so it creates one.
+App -> iCloud Keychain (replace) [iCloud Keychain = key B]: It deletes the shared item and saves the new key.
+iCloud Keychain -> Other devices (sync) [Other devices = key A deleted]: The item is synchronizable, so the deletion reaches every device. The copies that could have saved you go too.
+App -> Key mirror (overwrite) [Key mirror = key B]: The last copy of key A was in this file.
+App -> Records (open) [Records = nobody can open]: Every record is still sealed with key A, and key A no longer exists. No step failed with a visible error.
+```
+
 The fix is a type that refuses to conflate "there is nothing" with "I can't look right now":
 
 ```swift title="Shared/Model/EncryptionKeyManager.swift"
@@ -159,20 +171,16 @@ The same principle applies to data. Records that can't be decrypted used to be d
 
 Accounts sync through the CloudKit **private** database, in a custom zone, one record per account named by its UUID. Records in a private database are [readable and writable only by their owner and not visible to the developer](https://developer.apple.com/documentation/cloudkit/ckdatabase/scope/private). On top of that the secret and the PIN in each record are the same ChaChaPoly ciphertext the local store holds, so the record is useless without a key from the user's iCloud Keychain.
 
-```mermaid title="Adding an account on one device, reading it on another"
-sequenceDiagram
-  autonumber
-  participant A as iPhone
-  participant KC as iCloud Keychain
-  participant CK as CloudKit private DB
-  participant B as Mac
-  A->>A: Seal secret and PIN with primary key
-  A->>CK: Save TOTPAccount record in custom zone
-  KC-->>B: Shared key items arrive, oldest is primary
-  B->>CK: Fetch zone changes since last token
-  CK-->>B: Changed records and deletions
-  B->>B: Open with allKeys, merge, store sealed locally
-  Note over A,B: No key yet on the Mac: records are kept unread, never dropped
+```play title="Adding an account on one device, reading it on another"
+nodes: iPhone | CloudKit
+nodes: iCloud Keychain | Mac
+iPhone [iPhone = sealed with key A; iCloud Keychain = key A]: You add an account. The secret and the PIN are sealed before they go anywhere.
+iPhone -> CloudKit (save record) [CloudKit = sealed record]: One record per account goes to the private database, already sealed.
+Mac -> CloudKit (changes?) [Mac = asks since last token]: The Mac is new. It asks for everything that changed since its last token.
+CloudKit -> Mac (record) [Mac = 1 record, no key]: The record arrives before the key. The Mac keeps it unread. It doesn't drop it, and it doesn't create a key.
+iCloud Keychain -> Mac (key A) [Mac = 1 record, key A]: The key comes by another road, iCloud Keychain.
+Mac [Mac = account readable]: Now it opens the record, merges it with what it has and stores it, sealed again, on disk.
+Mac -> CloudKit (edit) [CloudKit = newer record; iPhone = will fetch it]: You rename the account on the Mac. Its `modifiedDate` is later, so that version wins on the iPhone too.
 ```
 
 Two sync rules came from bugs rather than reviews. Reads use [zone change tokens](https://developer.apple.com/documentation/cloudkit/ckdatabase/recordzonechanges(inzonewith:since:desiredkeys:resultslimit:)) and never `CKQuery`: a query needs a queryable index that an auto-created schema doesn't have, so before 4.2 every fetch failed and the app concluded iCloud was empty. And conflicts are resolved per account, last write wins on `modifiedDate`, with one exception for HOTP:
@@ -258,6 +266,26 @@ Honest limits, because an authenticator that overclaims is worse than one that d
 - **After first unlock, the key is readable in the background.** That's what lets widgets and AutoFill work, and it's the main thing a stricter design would give up.
 
 What I'd do differently is mostly a matter of order. The "never mint on read" rule and the three-state lookup should have been the first version of the key manager, not the fourth. Everything I fixed was a case where a failure was treated as an answer.
+
+```quiz
+You are decrypting, and the Keychain answers `errSecInteractionNotAllowed`. What should the code do?
+- Create a key, so that the app keeps working
+- Delete the item and ask the user to add the accounts again
++ Return nothing, write nothing and try later
+> That error means "not now". Only `errSecItemNotFound` says that there is no key, and even then you only create one to seal something.
+
+Two new devices each create a key before iCloud Keychain has synced. What then?
++ Both keys stay, and every device uses the oldest to seal
+- The last one written replaces the other
+- Each device goes on using its own
+> Replacing one would leave the records sealed with it unreadable. Keeping both costs almost nothing, and the name decides the winner without the devices having to talk.
+
+The app lock is on. What should the widget do?
+- Draw the codes blurred, and ask for Face ID on a tap
++ Show a locked state, without decrypting anything
+- Show the codes, because the Home Screen is already behind the device passcode
+> A widget can't ask for Face ID. And what was never decrypted in its process can't leak from it.
+```
 
 ## Further reading
 

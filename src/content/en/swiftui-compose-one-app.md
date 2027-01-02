@@ -16,16 +16,17 @@ There are two apps, written twice: SwiftUI on Apple platforms, Jetpack Compose o
 
 The official figures were already public, scattered across two technical websites: SAIH Tajo, the river basin authority's hourly telemetry, and MITECO's weekly hydrological bulletin. The app's whole backend is a way to collect them on a schedule, check them, and publish one document for the apps to read. It runs on free tiers and costs nothing.
 
-```mermaid title="From official sources to two apps"
-flowchart TB
-  AS["Apps Script trigger<br/>every hour"] -- "workflow_dispatch" --> GA["GitHub Actions<br/>TypeScript jobs"]
-  SAIH[("SAIH Tajo<br/>hourly")] --> GA
-  MIT[("MITECO bulletin<br/>weekly")] --> GA
-  GA --> V{"Matches the schema<br/>and plausible?"}
-  V -- "no" --> Keep["Fail the job<br/>last good data stays"]
-  V -- "yes" --> FS[("Firestore<br/>public/snapshot")]
-  FS -- "REST, no SDK" --> iOS["SwiftUI app<br/>widgets · watch"]
-  FS -- "REST, no SDK" --> And["Compose app<br/>Glance widgets"]
+```play title="Two hourly runs: a good one and a bad one"
+nodes: Apps Script | GitHub Actions | SAIH Tajo
+nodes: Validator | Firestore | Both apps
+Apps Script -> GitHub Actions (dispatch) [GitHub Actions = job running; Firestore = 13h reading; Both apps = 13h reading]: Every hour, a trigger starts the TypeScript job.
+GitHub Actions -> SAIH Tajo (fetch) [SAIH Tajo = 48%, 14h]: It collects the latest hourly reading. The weekly MITECO bulletin comes the same way, in a job of its own.
+GitHub Actions -> Validator (snapshot) [Validator = valid, plausible]: The snapshot is checked twice: against the schema, and against what a reservoir can do.
+Validator -> Firestore (publish) [Firestore = 14h reading; GitHub Actions = job done]: One document is replaced, `public/snapshot`.
+Firestore -> Both apps (REST) [Both apps = 14h reading]: SwiftUI and Compose read the same document, without an SDK.
+GitHub Actions -> Validator (snapshot) [SAIH Tajo = 3%, 15h; Validator = valid, implausible; GitHub Actions = job running]: Suppose that an hour later the sensor says 3%. The JSON is perfect. The reservoir can't have emptied in an hour.
+Validator -> GitHub Actions (reject) [GitHub Actions = job failed]: Nothing is written, and the job fails where I can see it.
+Firestore -> Both apps (REST) [Both apps = 14h, still good]: The apps go on showing the last good reading with its time. After six hours they mark it as stale.
 ```
 
 Two things in that diagram weren't the first version.
@@ -259,6 +260,26 @@ The honest list:
 - **The backend depends on a source with no published contract.** SAIH's JSON is undocumented; `make live-check` is what tells me it still works.
 
 For a one-screen app with heavy platform surfaces, sharing a contract instead of code was the right size. For an app with a lot of business logic and thin platform integration, I'd weigh it differently.
+
+```quiz
+You don't like the name of a field in the snapshot. Version 1.0 is installed on phones that may never update. What do you do?
+- Rename it, and raise `schemaVersion` to 2
+- Rename it and release both apps the same day
++ Leave it, or add a new optional field next to it
+> The 1.0 apps reject any version other than 1, and nobody can make people update. Until they are gone, the schema can only grow.
+
+Someone changes the type of a field in the backend and in the schema, and forgets the Kotlin model. Where does it show up?
++ In the Android tests, when they decode the shared fixture
+- In the Kotlin compiler
+- In the first user's phone
+> The fixture comes from the backend, so it already has the new type. The compiler can't know, because nothing connects it to the JSON.
+
+A refresh fails, and the app has a snapshot from an hour ago. What should the screen show?
+- An error, so that the user knows
++ The snapshot, with its time
+- A spinner until the network is back
+> An hour-old level is still useful, and the time next to it makes it honest. `failed` is only for when there is nothing at all to show.
+```
 
 ## Further reading
 

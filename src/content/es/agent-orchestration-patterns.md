@@ -79,19 +79,15 @@ Lo uso cuando puedo escribir las etapas antes de empezar y comprobar cada una co
 
 En un *handoff*, un agente decide que otro está mejor situado y le cede el **control**. No lo llama como a una función. El agente receptor se queda con la conversación y habla directamente con el usuario. Es el patrón de triaje de atención al cliente: un agente de recepción te deriva a facturación o a devoluciones, y es facturación quien te responde.
 
-```mermaid title="A handoff"
-sequenceDiagram
-  autonumber
-  actor U as User
-  participant T as Triage agent
-  participant B as Billing agent
-  U->>T: "I was charged twice"
-  T->>T: Decides this is billing
-  T->>B: transfer_to_billing_agent (history included)
-  Note over T,B: Control moves. Triage is out of the loop.
-  B->>U: "I can see two charges on the 3rd..."
-  U->>B: "Refund the second one"
-  B->>U: Done
+```play title="Un handoff, y lo que después no es de nadie"
+nodes: User
+nodes: Triage agent | Billing agent | Tech agent
+User -> Triage agent (charged twice) [Triage agent = in control]: La conversación empieza en recepción, como siempre.
+Triage agent -> Billing agent (handoff) [Triage agent = out; Billing agent = in control]: Triaje llama a `transfer_to_billing_agent`. Viaja todo el historial, y también el control.
+Billing agent -> User (2 charges found): Facturación responde directamente al usuario. Triaje no ve esta respuesta: ya no le tocan más turnos.
+User -> Billing agent (can't log in) [Billing agent = not its job]: El usuario saca ahora otro tema. Le llega a quien tiene el control, no a quien sabe.
+Billing agent -> Tech agent (handoff) [Billing agent = out; Tech agent = in control]: Esto solo funciona si alguien le dio a facturación este handoff. En el listado de abajo solo los tiene triaje, así que facturación se quedaría atascada.
+Tech agent -> User (password reset) [Tech agent = done]: El acceso está arreglado. ¿Se hizo la devolución? Ningún agente tenía el encargo de preguntarlo.
 ```
 
 En el OpenAI Agents SDK el handoff se le presenta al modelo como una herramienta, así que `Billing agent` se convierte en una herramienta llamada `transfer_to_billing_agent` ([documentación](https://openai.github.io/openai-agents-python/handoffs/)):
@@ -127,16 +123,16 @@ Los handoffs mantienen el contexto compartido, porque el historial viaja con el 
 
 Un agente líder descompone la tarea en tiempo de ejecución, delega partes en trabajadores y sintetiza lo que le devuelven. A diferencia del handoff, el líder **conserva el control**. Los trabajadores son llamadas a función con su propia ventana de contexto que devuelven un resumen. Anthropic lo recomienda para tareas en las que no se pueden predecir las subtareas necesarias, y es la forma de su sistema de investigación.
 
-```mermaid title="Orchestrator–worker"
-flowchart TB
-  U(["Task"]) --> L["Lead agent<br/>plans and delegates"]
-  L -- "brief 1" --> W1["Worker: read code"]
-  L -- "brief 2" --> W2["Worker: run tests"]
-  L -- "brief 3" --> W3["Worker: review"]
-  W1 -- "summary" --> L
-  W2 -- "summary" --> L
-  W3 -- "summary" --> L
-  L --> R(["Synthesised answer"])
+```play title="Orquestador–trabajador: el líder conserva el control y la ventana pequeña (cifras de ejemplo)"
+nodes: User | Lead agent
+nodes: Code reader | Profiler
+User -> Lead agent (task) [Lead agent = 5k tokens]: Averigua por qué `/api/orders` va lento. El líder todavía no sabe qué piezas tiene el trabajo.
+Lead agent -> Code reader, Profiler (two briefs) [Code reader = only its brief; Profiler = only its brief]: Decide que son dos trabajos y escribe dos encargos. Lo que un encargo no dice, ese trabajador no lo sabe.
+Code reader [Code reader = 40 files, 80k]: Llena su propia ventana con cuarenta ficheros. Ninguno llega al líder.
+Profiler -> Lead agent (p95 and frames) [Profiler = done; Lead agent = 6k tokens]: El profiler acaba primero. El líder tiene que esperar igualmente: en paralelo pagas el tiempo del más lento.
+Code reader -> Lead agent (12 lines) [Code reader = done; Lead agent = 7k tokens]: Cuarenta ficheros vuelven convertidos en doce líneas. Ahí está el ahorro, y también donde se pierde detalle.
+Lead agent [Lead agent = comparing]: El profiler culpa a una consulta y el lector a un bucle. Solo el líder tiene los dos informes, así que solo él puede ver que el bucle ejecuta la consulta.
+Lead agent -> User (one answer) [Lead agent = done]: Una respuesta, de quien ha tenido el control de principio a fin.
 ```
 
 El contexto aislado del trabajador es precisamente la gracia. Un trabajador puede leer cuarenta ficheros y devolver doce líneas, y el contexto del líder sigue limpio. Anthropic describe los subagentes como filtros justo por esto. El [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) hace de esta la forma por defecto de definir trabajadores. El líder delega mediante la herramienta `Agent`, y cada trabajador tiene su propio prompt, su lista de herramientas y su modelo:
@@ -147,8 +143,8 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 for await (const message of query({
   prompt: "Find why /api/orders is slow and propose a fix. Delegate the digging.",
   options: {
-    // The lead can read and delegate; it can't edit anything itself.
-    allowedTools: ["Read", "Grep", "Glob", "Agent"],
+    // Approved for the lead and its workers: read, delegate, run one benchmark. No edits.
+    allowedTools: ["Read", "Grep", "Glob", "Agent", "Bash(npm run bench:orders)"],
     agents: {
       "code-reader": {
         description: "Reads code paths and reports where time could be spent.",
@@ -255,6 +251,8 @@ def refine(task: str, max_rounds: int = 3) -> str:
         verdict: Verdict = evaluate(task, draft)   # separate context, rubric-driven
         if verdict.passes:
             return draft
+        if round == max_rounds - 1:
+            break                                  # don't write a draft nobody will judge
         if round > 0 and verdict.score <= last_score:
             break                                  # not improving: stop paying
         last_score = verdict.score
@@ -334,6 +332,26 @@ La versión honesta: la mayoría de las tareas de programación no se paraleliza
 > Si una tarea es secuencial (cada paso depende del anterior), añadir agentes la empeora, no solo la encarece. Divide el trabajo por *independencia*, nunca por puesto de trabajo. Un «agente diseñador», un «agente programador» y un «agente tester» pasándose una funcionalidad es un pipeline de handoffs con pérdidas.
 
 Tampoco recurro a montajes multiagente para tareas de poco valor. Con 15 veces los tokens, la tarea tiene que merecerlo. Ni los uso donde no puedo verificar la salida. Más agentes producen más salida, y una salida que nadie comprueba es solo una forma más rápida de equivocarse.
+
+```quiz
+Una migración tiene que ir fichero a fichero, y cada uno depende de lo que exportó el anterior. ¿Qué forma encaja?
+- Fan-out, un agente por fichero
++ Un agente, o un pipeline con compuertas
+- Un supervisor con un trabajador por carpeta
+> El trabajo es secuencial. Repartirlo añade traspasos sin quitar ninguna espera, y los trabajadores supondrían exportaciones distintas.
+
+Dos trabajadores vuelven con el mismo hallazgo y hay una tercera zona sin mirar. ¿Dónde miras primero?
+- En el modelo de los trabajadores: uno mejor no se solaparía
+- En el límite de concurrencia: con más trabajadores se cubriría
++ En los encargos que escribió el líder
+> Un trabajador conoce su encargo y nada más, ni siquiera que existe el otro. Si los encargos no reparten el terreno, los trabajadores no pueden hacerlo.
+
+Cincuenta agentes auditan cincuenta ficheros y pegas los cincuenta informes. ¿Qué falta?
++ Algo que compruebe los hallazgos
+- Un chat para que los agentes se pongan de acuerdo
+- Un agente líder que escriba los cincuenta encargos
+> En el paso de map nada comprueba nada, y ahí es donde se amplifican los errores. El reparto puede ser código normal; lo que no se puede saltar es la verificación del final.
+```
 
 ## Para seguir aprendiendo
 

@@ -73,7 +73,7 @@ public enum AccountCrypto {
 
 El registro guardado mantiene los metadatos (emisor, nombre de cuenta, dígitos, periodo) en claro y el material secreto sellado. Hasta la 4.4 esa separación estaba mal: el prefijo PIN iba en un campo `prefix` en claro, en local y en CloudKit. Ahora va en `encryptedPrefix`, sellado con la misma clave, y el campo en claro se sigue leyendo para datos antiguos pero no se vuelve a escribir nunca:
 
-```swift title="Shared/Model/AccountStore.swift" {6,9}
+```swift title="Shared/Model/AccountStore.swift" {7,10}
 public init(model: OtpModel, key: SymmetricKey, createdDate: Date = .now) throws {
     let sealedPrefix = try model.prefix.flatMap { prefix -> Data? in
         prefix.isEmpty ? nil : try AccountCrypto.seal(Data(prefix.utf8), using: key)
@@ -119,6 +119,18 @@ Segundo, una clave no se tira nunca. Cuando una clave compartida distinta sustit
 
 Este es el hallazgo que más me preocupó, y merece contarse con precisión. El código antiguo buscaba la clave y, si la búsqueda fallaba, creaba una nueva. Con el dispositivo bloqueado la lectura del llavero falla, y ese fallo era idéntico a un primer arranque. Así que la app generaba una clave nueva, borraba el elemento sincronizable (lo que, como hemos visto, propaga el borrado a todos los dispositivos) y sobrescribía el espejo. Todos los registros existentes quedaban sellados con una clave que ya no existía en ningún sitio.
 
+```play title="Un iPhone bloqueado, antes del arreglo"
+nodes: App | iCloud Keychain | Other devices
+nodes: Key mirror | Records
+App -> iCloud Keychain (read key) [iCloud Keychain = key A; Other devices = key A; Key mirror = key A; Records = sealed with key A]: El iPhone está bloqueado y la app pide la clave. Todo está en orden: una sola clave, en todos los sitios.
+iCloud Keychain -> App (error) [App = sees no key]: La clave está ahí, pero ahora mismo no se puede leer. El código antiguo tomaba cualquier error como «no hay clave».
+App [App = mints key B]: Si no hay clave, es el primer arranque, así que crea una.
+App -> iCloud Keychain (replace) [iCloud Keychain = key B]: Borra el elemento compartido y guarda la clave nueva.
+iCloud Keychain -> Other devices (sync) [Other devices = key A deleted]: El elemento es sincronizable, así que el borrado llega a todos los dispositivos. También se van las copias que te podían salvar.
+App -> Key mirror (overwrite) [Key mirror = key B]: La última copia de la clave A estaba en este fichero.
+App -> Records (open) [Records = nobody can open]: Todos los registros siguen sellados con la clave A, y la clave A ya no existe. Ningún paso ha dado un error visible.
+```
+
 La solución es un tipo que se niega a confundir «no hay nada» con «ahora mismo no puedo mirar»:
 
 ```swift title="Shared/Model/EncryptionKeyManager.swift"
@@ -159,20 +171,16 @@ El mismo principio se aplica a los datos. Los registros que no se podían descif
 
 Las cuentas se sincronizan a través de la base de datos **privada** de CloudKit, en una zona propia, con un registro por cuenta cuyo nombre es su UUID. Los registros de una base de datos privada [solo los puede leer y escribir su dueño y no son visibles para el desarrollador](https://developer.apple.com/documentation/cloudkit/ckdatabase/scope/private). Encima de eso, el secreto y el PIN de cada registro son el mismo texto cifrado con ChaChaPoly que guarda el almacén local, así que el registro no sirve de nada sin una clave del llavero de iCloud del usuario.
 
-```mermaid title="Adding an account on one device, reading it on another"
-sequenceDiagram
-  autonumber
-  participant A as iPhone
-  participant KC as iCloud Keychain
-  participant CK as CloudKit private DB
-  participant B as Mac
-  A->>A: Seal secret and PIN with primary key
-  A->>CK: Save TOTPAccount record in custom zone
-  KC-->>B: Shared key items arrive, oldest is primary
-  B->>CK: Fetch zone changes since last token
-  CK-->>B: Changed records and deletions
-  B->>B: Open with allKeys, merge, store sealed locally
-  Note over A,B: No key yet on the Mac: records are kept unread, never dropped
+```play title="Añadir una cuenta en un dispositivo y leerla en otro"
+nodes: iPhone | CloudKit
+nodes: iCloud Keychain | Mac
+iPhone [iPhone = sealed with key A; iCloud Keychain = key A]: Añades una cuenta. El secreto y el PIN se sellan antes de ir a ninguna parte.
+iPhone -> CloudKit (save record) [CloudKit = sealed record]: A la base de datos privada va un registro por cuenta, ya sellado.
+Mac -> CloudKit (changes?) [Mac = asks since last token]: El Mac es nuevo. Pide todo lo que haya cambiado desde su último token.
+CloudKit -> Mac (record) [Mac = 1 record, no key]: El registro llega antes que la clave. El Mac lo conserva sin leer. Ni lo tira ni crea una clave.
+iCloud Keychain -> Mac (key A) [Mac = 1 record, key A]: La clave llega por otro camino, el llavero de iCloud.
+Mac [Mac = account readable]: Ahora abre el registro, lo fusiona con lo que tiene y lo guarda en disco, sellado otra vez.
+Mac -> CloudKit (edit) [CloudKit = newer record; iPhone = will fetch it]: Cambias el nombre de la cuenta en el Mac. Su `modifiedDate` es posterior, así que esa versión gana también en el iPhone.
 ```
 
 Dos reglas de sincronización salieron de errores, no de revisiones. Las lecturas usan [tokens de cambios de zona](https://developer.apple.com/documentation/cloudkit/ckdatabase/recordzonechanges(inzonewith:since:desiredkeys:resultslimit:)) y nunca `CKQuery`: una consulta necesita un índice consultable que un esquema creado automáticamente no tiene, así que antes de la 4.2 todas las lecturas fallaban y la app concluía que iCloud estaba vacío. Y los conflictos se resuelven por cuenta, gana la última escritura según `modifiedDate`, con una excepción para HOTP:
@@ -215,10 +223,10 @@ Otros tres hallazgos son de la misma familia. HOTP no sale nunca de la app: el a
 Copiar es el momento en que un código sale del control de la app, así que cada copia, desde cualquier superficie, pasa por una única función:
 
 ```steps
-Local only: The pasteboard item is marked localOnly, so Universal Clipboard doesn't send it to nearby devices unless the user opts in.
-Expires: It carries an expirationDate (60 seconds by default; 30, 120 or never are options), so the system removes it.
-Concealed on Mac: macOS marks it with the ConcealedType convention so clipboard managers skip it, and clears it on a timer.
-Never someone else's: On the Mac the timer clears only if nothing else was copied since, so it can't wipe what the user copied next.
+Solo local: El elemento del portapapeles se marca como localOnly, así que el Portapapeles universal no lo manda a los dispositivos cercanos salvo que el usuario lo active.
+Caduca: Lleva una expirationDate (60 segundos por defecto; también 30, 120 o nunca), así que el sistema lo elimina.
+Oculto en el Mac: En macOS se marca con la convención ConcealedType para que los gestores de portapapeles lo ignoren, y se borra con un temporizador.
+Nunca lo de otro: En el Mac el temporizador solo borra si no se ha copiado nada más desde entonces, así que no puede llevarse lo que el usuario copió después.
 ```
 
 En iOS las dos reglas no son más que [opciones de `UIPasteboard`](https://developer.apple.com/documentation/uikit/uipasteboard/optionskey/localonly), [`localOnly`](https://developer.apple.com/documentation/uikit/uipasteboard/optionskey/localonly) y [`expirationDate`](https://developer.apple.com/documentation/uikit/uipasteboard/optionskey/expirationdate), en una sola llamada. Que las copias se queden en el dispositivo es lo predeterminado porque un segundo factor no debería ir a parar a todos los Mac y iPad de la misma cuenta.
@@ -258,6 +266,26 @@ Límites honestos, porque un autenticador que promete de más es peor que uno qu
 - **Tras el primer desbloqueo, la clave se puede leer en segundo plano.** Es lo que permite que funcionen los widgets y el autocompletado, y es lo principal a lo que renunciaría un diseño más estricto.
 
 Lo que haría distinto es sobre todo una cuestión de orden. La regla de «nunca crear al leer» y la búsqueda con tres estados deberían haber sido la primera versión del gestor de claves, no la cuarta. Todo lo que corregí era un caso en el que un fallo se trataba como una respuesta.
+
+```quiz
+Estás descifrando, y el llavero responde `errSecInteractionNotAllowed`. ¿Qué debería hacer el código?
+- Crear una clave, para que la app siga funcionando
+- Borrar el elemento y pedir al usuario que vuelva a añadir las cuentas
++ No devolver nada, no escribir nada e intentarlo más tarde
+> Ese error significa «ahora no». Solo `errSecItemNotFound` dice que no hay clave, e incluso entonces solo se crea una para sellar algo.
+
+Dos dispositivos nuevos crean cada uno una clave antes de que el llavero de iCloud se haya sincronizado. ¿Y después?
++ Se quedan las dos, y todos los dispositivos sellan con la más antigua
+- La última que se escribe sustituye a la otra
+- Cada dispositivo sigue usando la suya
+> Sustituir una dejaría ilegibles los registros sellados con ella. Conservar las dos no cuesta casi nada, y el nombre decide cuál gana sin que los dispositivos tengan que hablar.
+
+El bloqueo de la app está activado. ¿Qué debería hacer el widget?
+- Dibujar los códigos borrosos y pedir Face ID al tocarlos
++ Mostrar un estado bloqueado, sin descifrar nada
+- Mostrar los códigos, porque la pantalla de inicio ya está detrás del código del dispositivo
+> Un widget no puede pedir Face ID. Y lo que nunca se descifró en su proceso no se puede filtrar desde él.
+```
 
 ## Para seguir aprendiendo
 

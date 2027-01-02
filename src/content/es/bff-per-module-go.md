@@ -76,22 +76,16 @@ petición falla en el servidor de la API, no en una comprobación nuestra. No
 estamos implementando autorización; estamos dejando que la implemente quien ya
 la tiene.
 
-```mermaid title="One request, one client, the user's permissions"
-sequenceDiagram
-  autonumber
-  participant B as Browser
-  participant F as Module BFF
-  participant K as API server
-  B->>F: GET /api/v1/models with Bearer token
-  Note over F: secure() builds a client from that token
-  F->>K: list resources as the user
-  alt user has RBAC for them
-    K-->>F: objects
-    F-->>B: envelope with data
-  else user does not
-    K-->>F: 403 Forbidden
-    F-->>B: envelope with error
-  end
+```play title="El mismo código, dos usuarios, dos respuestas"
+nodes: User A | User B
+nodes: Module BFF | API server
+User A -> Module BFF (GET + token A) [User A = waiting]: El usuario A, que puede listar modelos, abre la pantalla. El navegador hace una sola llamada, `GET /api/v1/models`, con su token.
+Module BFF [Module BFF = client for A]: `secure` construye un cliente de Kubernetes con ese token. Antes de esta petición no existía.
+Module BFF -> API server (list as A) [API server = RBAC says yes]: Para el servidor de la API, quien pregunta es el usuario A. El BFF no comprueba nada.
+Module BFF -> User A (data) [User A = sees the table; Module BFF = no client]: El BFF se queda solo con los campos que necesita la pantalla y responde. El cliente se descarta con la petición.
+User B -> Module BFF (GET + token B) [User B = waiting; API server =]: El usuario B abre la misma pantalla sin ese permiso. Misma ruta, mismo manejador.
+Module BFF -> API server (list as B) [Module BFF = client for B; API server = RBAC says no]: Un cliente nuevo, con otro token. El servidor de la API responde `403 Forbidden`.
+Module BFF -> User B (error) [User B = sees an error; Module BFF = no client]: El BFF mete el error en el sobre. Nadie escribió un `if` para decidirlo: sale de las reglas del propio clúster.
 ```
 
 > [!WARNING]
@@ -187,3 +181,23 @@ Si tuviera que quedarme con una idea:
 
 > El BFF no está ahí para añadir lógica. Está para que el navegador no tenga que
 > tener permisos.
+
+```quiz
+Un usuario sin permiso para listar modelos abre la pantalla de modelos. ¿Qué recibe?
+- La tabla, porque el BFF la lee con su propia cuenta
+- Una tabla vacía, porque el BFF filtra las filas
++ Un error que viene del servidor de la API
+> El cliente lleva el token del usuario, así que quien dice que no es el servidor de la API. El BFF ni añade permisos ni los comprueba.
+
+Borras la línea de `BearerTokenFile` y pruebas el servicio con tu cuenta de administrador. ¿Qué notas?
++ Nada, todo parece funcionar
+- Todas las peticiones fallan con un 401
+- El servidor de la API se queja de que hay dos tokens
+> Ahora quien lee es la identidad del pod, pero un administrador puede verlo todo igualmente. La prueba que lo caza es un usuario al que habría que decirle que no.
+
+Hay dos campos de un recurso que no deberían llegar al usuario. ¿Dónde los quitas?
+- En el componente que pinta la tabla
++ En el BFF, antes de responder
+- En el navegador, al procesar la respuesta
+> En cuanto la respuesta sale del servidor, cualquiera puede leerla en la pestaña de red. Ocultarla en pantalla no cambia nada.
+```

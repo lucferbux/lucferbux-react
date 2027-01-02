@@ -27,22 +27,15 @@ There are two flavours:
 
 Here is what indirect injection looks like end to end. The user asks for something harmless; the attack arrives inside the data:
 
-```mermaid title="Indirect prompt injection through a fetched issue"
-sequenceDiagram
-  autonumber
-  actor U as Developer
-  participant A as Agent
-  participant I as Public issue tracker
-  participant R as Private repo + .env
-  participant X as attacker.example
-  U->>A: Triage issue 42 and suggest a fix
-  A->>I: fetch issue 42
-  I-->>A: bug report + hidden instruction
-  Note over A: The instruction is now part of the context,<br/>indistinguishable from the user's request
-  A->>R: read .env "to reproduce the bug"
-  R-->>A: secrets
-  A->>X: GET /img.png?d=<secrets>
-  A-->>U: Here is a likely fix for issue 42
+```play title="Indirect prompt injection through a fetched issue"
+nodes: Developer | Agent | Issue tracker
+nodes: Private repo | attacker.example
+Developer -> Agent (triage issue 42) [Agent = your request]: You ask for something harmless: read a public issue and suggest a fix.
+Issue tracker -> Agent (issue text) [Agent = + a hidden order]: The bug report comes back with a hidden comment. The attacker wrote it days ago and never talks to the agent.
+Agent [Agent = can't tell them apart]: Your request and the comment are now text in the same window. Nothing marks one as an order and the other as data.
+Agent -> Private repo (read .env) [Agent = holds your secrets]: It reads `.env` "to reproduce the bug". For the repository this is a normal read, made with your permissions.
+Agent -> attacker.example (GET image) [attacker.example = has your secrets]: It asks for an image whose address carries the values. The image doesn't have to exist: the request is the theft.
+Agent -> Developer (a likely fix): You get a good answer about issue 42. Nothing on your screen says that anything else happened.
 ```
 
 The hidden text can be as unremarkable as an HTML comment in the issue body, invisible in the rendered page:
@@ -264,7 +257,7 @@ Source: Prefer servers from the vendor of the system they wrap. A third-party wr
 Pin: Exact versions, never latest. A changed version is a re-review, because descriptions can change too.
 Read: Read the tool descriptions and the skill files. They are prompts; that's where poisoning hides.
 Scope: Enable per project, not globally. Fewer servers per session means fewer injected descriptions.
-Re-check: Scanners like Invariant's MCP-Scan can flag suspicious descriptions and changes between runs.
+Re-check: Scanners like Snyk's Agent Scan (it began as Invariant's MCP-Scan) can flag suspicious descriptions and changes between runs.
 ```
 
 ```json title=".mcp.json"
@@ -306,6 +299,19 @@ The signals I'd alert on: denied egress at the proxy (an agent trying to reach a
 > [!WARNING]
 > The audit log contains whatever the agent passed to tools — which can include secrets. Store it like a secret.
 
+Put together, the layers look like this against the attack from the beginning:
+
+```play title="The same issue, with the layers in place"
+nodes: Issue tracker | Agent | Developer
+nodes: Permissions | Egress proxy
+Issue tracker -> Agent (issue text) [Agent = assume it obeys]: Same hidden comment. None of these layers tries to detect it: the question is what an agent that obeys can reach.
+Agent -> Permissions (read .env) [Permissions = denied]: The deny rule on `.env` stops the first attempt.
+Agent -> Permissions (read a log) [Permissions = no rule, allowed; Agent = holds a key]: It finds the same key in a debug log that nobody thought of. One layer has failed, and that is the case to design for.
+Agent -> Egress proxy (GET image) [Egress proxy = blocked and logged]: The attacker's host is not on the allowlist, and there is no other route out. The key stays inside.
+Agent -> Developer (post a comment) [Developer = reads it, says no]: It now tries GitHub, which the proxy does allow: a public comment with the key in it. That tool asks first, and it shows the full text.
+Egress proxy -> Developer (alert) [Developer = rotates the key]: The blocked host raises an alert. Nothing got out, but the key was read, so it is replaced.
+```
+
 ## Design patterns that break the trifecta
 
 The controls above limit damage. The stronger move is to design the agent so that untrusted content can't reach the decision about what to do next. The paper [Design Patterns for Securing LLM Agents against Prompt Injections](https://arxiv.org/abs/2506.08837) catalogues six; the ones I reach for most are:
@@ -323,6 +329,26 @@ There is no configuration that makes an agent with all three legs of the trifect
 The controls also have costs I don't want to hide. A strict egress allowlist breaks the first time a task needs a host you didn't predict. Sandboxes have escape hatches, and every excluded command is a hole. Human approval degrades into reflex. Least-privilege tokens mean more tokens to issue, rotate and revoke. And design patterns like plan-then-execute make agents less capable at exactly the open-ended tasks that make them useful.
 
 My working rule is the Rule of Two applied per session: when I'm about to let an agent read something I didn't write, I check which of the other two legs it has — and if it has both, it doesn't run unattended.
+
+```quiz
+An agent reads public issues and your private repos. Which change removes the theft, and not just part of the risk?
+- A system prompt that says to ignore orders in issues
+- A filter that detects 95% of injections
++ Leaving it no way to send data out
+> The attacker tries until something gets past the filter or the prompt. Without an external channel, an injection that works still has nowhere to send anything.
+
+You approved an MCP server in March. Why look at it again in June, if you haven't touched it?
++ Its tool descriptions may have changed
+- The model may have forgotten your approval
+- Approvals under the MCP spec expire after 90 days
+> A description is a prompt, and the server can change it after you approved it. Pin the version and treat a new one as a new review.
+
+You deny `Bash(curl *)`. What does that buy you?
+- The agent has no access to the network
++ It slows down the obvious route
+- Nothing at all: deny rules are only advice
+> The rule is enforced, but it compares text: `/usr/bin/curl`, or any script that opens a connection, gets past it. What closes the network is the sandbox or the proxy.
+```
 
 ## Further reading
 

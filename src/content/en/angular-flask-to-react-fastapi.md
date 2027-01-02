@@ -73,20 +73,35 @@ This is the difference in miniature. In Flask, the shape of the response is what
 @app.route("/projects/<int:project_id>")
 def get_project(project_id):
     project = db.get_project(project_id)
-    return {"id": project.id, "name": project.name}  # this dict is the contract
+    return jsonify({"id": project.id, "name": project.name})  # this dict is the contract
 ```
 
 In FastAPI the shape is declared, validated and published as OpenAPI at `/docs`:
 
-```python title="main.py — FastAPI" {1-3,6}
+```python title="main.py — FastAPI" {1-3,5}
 class Project(BaseModel):
     id: int
     name: str
 
-@app.get("/projects/{project_id}")
-async def get_project(project_id: int) -> Project:
+@app.get("/projects/{project_id}", response_model=Project)
+async def get_project(project_id: int):
     project = await db.get_project(project_id)
     return Project(id=project.id, name=project.name)
+```
+
+The asynchrony part is easier to see with two people using the same API:
+
+```play title="One process, one slow model, two users"
+nodes: User 1 | User 2
+nodes: API process | Slow model
+User 1 -> API process (POST /predict) [API process = Flask, sync]: Flask with one synchronous worker. User 1 asks for a prediction.
+API process -> Slow model (request) [API process = blocked; User 1 = waiting]: The process calls the model and stays still until it answers. It is not working: it is waiting.
+User 2 -> API process (GET /projects) [User 2 = waiting too]: User 2 only wants a list that takes milliseconds. There is nobody free to serve it.
+Slow model -> API process (answer) [API process = Flask, sync; User 1 = answered; User 2 = answered late]: The model answers and the queue moves. More workers help, but each slow call still takes up a whole one.
+User 1 -> API process (POST /predict) [API process = FastAPI, async; User 1 = waiting; User 2 =]: The same, with an `async` endpoint.
+API process -> Slow model (await) [API process = free while it waits]: At the `await` the process lets go of this request and can take another.
+User 2 -> API process (GET /projects) [User 2 = answered at once]: User 2 gets the list in the middle of somebody else's prediction.
+Slow model -> API process (answer) [User 1 = answered]: This works because the model runs somewhere else. If it ran inside the process, it would block it just the same, and that is work for Celery.
 ```
 
 And around them, the parts that show up most day to day: Poetry instead of

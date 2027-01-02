@@ -92,23 +92,18 @@ async function total() {
 // equivalent to the .then chain above
 ```
 
-```mermaid title="What await actually does"
-sequenceDiagram
-  participant Caller
-  participant T as total()
-  participant L as Event loop
-  participant API
-  Caller->>T: total()
-  T->>API: fetchUser()
-  T-->>Caller: returns a pending promise
-  Note over Caller,L: the thread is free — other tasks run
-  API-->>L: user arrives, promise fulfils
-  L->>T: resume after the first await (microtask)
-  T->>API: fetchOrders(user.id)
-  Note over T,API: suspended again
-  API-->>L: orders arrive
-  L->>T: resume (microtask)
-  T-->>Caller: promise fulfils with orders.length
+```play title="What await actually does"
+nodes: Caller | total
+nodes: Event loop | API
+Caller -> total (call) [Caller = waits for return; total = running]: `total()` starts at once and runs like any other function until its first `await`.
+total -> API (fetchUser) [API = finding the user]: The request leaves. The work starts with this call, not with the `await`.
+total -> Caller (promise) [total = paused, line 2; Caller = pending promise]: `await` pauses `total` and the caller gets a promise straight away. It has nothing in it yet.
+Event loop [Event loop = runs other tasks]: The stack is free. Clicks, timers and painting go on as usual.
+API -> Event loop (user) [API = idle; Event loop = resume total]: The user arrives and its promise fulfils. The rest of `total` is queued as a microtask.
+Event loop -> total (microtask) [Event loop = empty queue; total = has the user]: `total` carries on from where it was, with its variables intact.
+total -> API (fetchOrders) [total = paused, line 3; API = finding the orders]: Second `await`, second pause. The caller still holds the same promise.
+API -> Event loop (orders) [API = idle; Event loop = resume total]: The orders arrive, and the last part is queued.
+Event loop -> total, Caller (microtask) [Event loop = empty queue; total = returned; Caller = orders.length]: `return` does not hand over a value: it fulfils the promise from step 3.
 ```
 
 The real win is that `try/catch` works again, and with it intermediate variables:
@@ -181,7 +176,7 @@ And for races: `Promise.race` settles with the first to finish either way; `Prom
 
 ## Unhandled rejections
 
-A rejected promise with no `catch` is a silent failure in many environments, and an uncaught exception in modern Node. Two places it escapes:
+A rejected promise with no `catch` is a silent failure in many environments, and an uncaught exception in modern Node. Two places where an error escapes your `catch`:
 
 ```js {3,8,12}
 // The catch covers nothing: the error happens later
@@ -200,6 +195,26 @@ await Promise.all(items.map((item) => save(item)));
 
 > [!WARNING]
 > `forEach` ignores its callback's return value, so the promises are orphaned: nothing awaits them and nothing catches their errors.
+
+```quiz
+`const a = loadA(); const b = loadB(); await a; await b;` Each takes 300 ms. How long in total?
+- 600 ms, because there are two `await`
++ About 300 ms
+- It depends on which finishes first
+> Both requests started when the functions were called. But if `b` rejects while you wait for `a`, nobody is handling it yet: `Promise.all` covers that too.
+
+A `.then` callback calls `save()` inside braces, without `return`. `save()` fails. What does the final `.catch` see?
++ Nothing
+- The error from `save()`
+- `undefined`, as an error
+> The chain never knew about that promise, so it did not wait for it or hear about its failure. The rejection goes unhandled.
+
+You send 20 emails and want to know which ones failed. Which combinator?
+- `Promise.all`
+- `Promise.any`
++ `Promise.allSettled`
+> `Promise.all` rejects with the first failure and hides the rest. `allSettled` waits for all twenty and gives you the outcome of each.
+```
 
 ## What to take away
 

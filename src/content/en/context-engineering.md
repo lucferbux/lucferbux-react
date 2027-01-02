@@ -97,6 +97,12 @@ The same documentation is blunt about the root file: target under 200 lines, bec
 
 In a long coding session the conversation layer ends up dwarfing everything else, and tool results dominate the conversation layer: test runs, build logs, search results, whole files. That makes the tool boundary the cheapest place to save context, and it's a harness decision rather than a model one (more on that in [Harness engineering](/blog/harness-engineering)).
 
+Move the simulator's slider to see it happen. Its figures are examples, not a measurement: a 200,000-token window, 20,000 of fixed prefix and an agent that reads something of 6,000 tokens on every turn.
+
+```sim context-window title="What fills the window"
+Go from 20 to 80 turns and watch the window compact. Then switch on each option: one trims every result to 1,500 tokens, the other moves two of every three reads to a sub-agent. The total doesn't count what the sub-agent spends.
+```
+
 Anthropic's guide to [writing tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents) recommends pagination, filtering and truncation with sensible defaults, and — the part people skip — telling the agent how to get more when a result was cut. Manus's [context engineering lessons](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus) add a principle I like a lot: make compression *restorable*. Drop the contents, keep the path or URL, so the information can come back if it's needed.
 
 Put together, a wrapper for any tool that can produce a lot of output looks like this:
@@ -128,7 +134,7 @@ The same idea applies to how I prompt: "run the tests for `UserTable` and tell m
 
 Eventually the window fills anyway. Compaction summarises the history so far and continues from the summary. Claude Code does it automatically near the limit; you can also run `/compact` with a focus, like `/compact keep the decisions about the table migration`, so the summary keeps what you choose rather than what the automatic pass guesses.
 
-What matters is what comes back afterwards. Claude Code's [context window page](https://code.claude.com/docs/en/context-window) lists it precisely: the system prompt stays, the project-root `CLAUDE.md` and auto memory are re-read from disk, invoked skills are re-injected up to a cap, and up to five recently edited files are re-read. Instructions you gave only in conversation are summarised with everything else — which is how "it forgot what I told it" usually happens.
+What matters is what comes back afterwards. Claude Code's [context window page](https://code.claude.com/docs/en/context-window) lists it precisely: the system prompt stays, the project-root `CLAUDE.md` and auto memory are re-read from disk, invoked skills are re-injected up to a cap, and the agent gets the paths of up to five recently modified files, so it can read them again. Path-scoped rules and nested rules files come back only when it touches a matching file. Instructions you gave only in conversation are summarised with everything else — which is how "it forgot what I told it" usually happens.
 
 ```mermaid title="A session's lifecycle"
 stateDiagram-v2
@@ -171,18 +177,14 @@ One counterweight from Manus: don't scrub every failure. Leaving a failed attemp
 
 The most effective context tool I use is not putting things in the main window at all. A sub-agent runs in its own window, does the noisy exploration there and returns a summary. In Claude Code it starts with the delegation prompt and not the parent's history, and only its final report comes back ([sub-agents docs](https://code.claude.com/docs/en/sub-agents)). Anthropic's context engineering post describes the returned summaries as typically a thousand to two thousand tokens, for exploration that might have used tens of thousands.
 
-```mermaid title="Exploration stays in the child's window"
-sequenceDiagram
-  participant P as Main session
-  participant S as Explore sub-agent
-  participant R as Repository
-  P->>S: Where is table sorting implemented?<br/>Return paths + what to reuse
-  loop Many searches and reads
-    S->>R: grep, glob, read
-    R-->>S: Thousands of lines
-  end
-  S-->>P: 25-line summary with paths
-  Note over P: Main window grows by the summary only
+```play title="Exploration stays in the child's window (example figures)"
+nodes: Main session | Explore sub-agent
+nodes: Repository
+Main session -> Explore sub-agent (brief) [Main session = 40k tokens; Explore sub-agent = 5k tokens]: Where is table sorting implemented, and what can be reused? The child starts from this brief, not from the parent's history.
+Explore sub-agent -> Repository (grep) [Explore sub-agent = 15k tokens]: The first searches are too wide and return hundreds of lines. They land in the child's window.
+Repository -> Explore sub-agent (12 files) [Explore sub-agent = 60k tokens]: It reads a dozen files to find the two that matter. The main session has not grown by a single token.
+Explore sub-agent -> Main session (summary) [Main session = 41k tokens; Explore sub-agent = finished]: Twenty-five lines with paths come back. What the summary leaves out, the main session doesn't know it is missing.
+Main session -> Repository (2 files) [Main session = 46k tokens]: It opens only the two files it is going to change. Had it searched by itself, it would be near 100k before the first edit.
 ```
 
 The quality of the hand-off depends entirely on the brief, so I define the explorer once and give it an explicit output contract:
@@ -246,6 +248,26 @@ Reset on purpose: /compact with a focus at natural breaks; /clear between unrela
 Context engineering doesn't make a weak plan good. If the task is underspecified, a clean window gives you a fast, confident version of the wrong thing; the fix for that is upstream, in [the specification](/blog/spec-driven-ai-sdlc). It also has diminishing returns on short tasks: for a twenty-minute fix, a fresh session with a good rules file is all the context engineering you need, and anything more is ceremony.
 
 Every technique here trades something. Compaction loses detail you might have needed. Sub-agents cost tokens and hide their reasoning. Just-in-time retrieval is slower than having the answer already loaded, and depends on the agent knowing what to look for. Memory files go stale and start poisoning sessions themselves if nobody prunes them. The skill is choosing the trade on purpose instead of letting the window fill until it chooses for you.
+
+```quiz
+In the chat you said "don't touch the public API". An hour and a compaction later, the agent changes it. What fixes it for good?
++ Write it in a file that is read again
+- Use a model with a window five times larger
+- Repeat it in the chat in stronger words
+> What lives only in the chat is summarised with the rest. The root rules file is read again from disk after every compaction.
+
+You shorten every long tool result. What must you not forget?
+- Keep only the first lines, where the errors are
+- Remove failed attempts too, to save more
++ Say that it was cut and where the rest is
+> A cut the model can't see looks like a complete answer. With the path of the full log, it can search for what it needs. And a failed attempt with its error helps it not to repeat it.
+
+When does sending the exploration to a sub-agent not pay?
+- When the search will read many files
++ When you already know which file to open
+- When the main window is already half full
+> A sub-agent buys a clean window and charges you its own tokens and a loss of detail. For one known file, reading it is cheaper and exact.
+```
 
 ## Further reading
 

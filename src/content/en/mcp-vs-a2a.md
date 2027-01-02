@@ -88,25 +88,18 @@ Registration is deprecated.
 For stdio servers the answer is simpler: don't do OAuth, read credentials from the
 environment.
 
-```mermaid title="An MCP tool call under the 2026-07-28 revision"
-sequenceDiagram
-  autonumber
-  participant U as User
-  participant H as Host
-  participant M as Model
-  participant S as MCP server
-  H->>S: server/discover (optional)
-  S-->>H: versions, capabilities, identity
-  H->>S: tools/list
-  S-->>H: tool definitions (cacheable)
-  U->>H: Which fraud models are live?
-  H->>M: prompt + tool definitions
-  M-->>H: call registry_search_models
-  Note over H: The host may ask the user to approve
-  H->>S: tools/call with arguments and _meta
-  S-->>H: content, isError
-  H->>M: tool result
-  M-->>U: answer, via the host
+```play title="An MCP tool call under the 2026-07-28 revision"
+nodes: User | Host | Model
+nodes: MCP server
+Host -> MCP server (tools/list) [Host = has the tool list; MCP server = remembers nothing]: There is no handshake. Each request carries its protocol version and capabilities, and the list can be cached.
+User -> Host (question): "Which fraud models are live?" The server will never see this sentence.
+Host -> Model (prompt + tools) [Model = choosing a tool]: The model gets the question and the definitions: names, descriptions and schemas. Of the tool, it knows nothing else.
+Model -> Host (call, limit 999) [Model = waiting; Host = may ask the user]: It proposes `registry_search_models` with a limit that is too high. The host decides whether the call goes out.
+Host -> MCP server (tools/call) [MCP server = rejects the limit; Host = waiting]: A name and some arguments: that is all that crosses. The schema says 25 at most.
+MCP server -> Host (isError) [MCP server = remembers nothing; Host = error as a result]: The answer is an ordinary result that explains the limit, not a protocol error.
+Host -> Model (the error) [Model = corrects itself]: Because the text says what is allowed, the model can fix its own call.
+Host -> MCP server (tools/call again) [MCP server = returns 2 models; Host = has the result]: Limit 10 this time. To the server this is a new request, with no link to the one before.
+Host -> User (answer) [Model = done]: The model turns the two rows into a sentence, and the host shows it.
 ```
 
 Notice what the server never sees: the model, the conversation, the other servers. It gets a
@@ -192,19 +185,16 @@ artifacts, not in chat messages, which is a small rule that saves a lot of parsi
 `CancelTask` and `SubscribeToTask`, plus push-notification configs for tasks that take long
 enough that holding a stream open is silly.
 
-```mermaid title="An A2A task that needs more input"
-sequenceDiagram
-  autonumber
-  participant C as Client agent
-  participant R as Remote agent
-  C->>R: GET /.well-known/agent-card.json
-  R-->>C: skills, interfaces, auth
-  C->>R: SendMessage: review fraud-detector v3
-  R-->>C: Task WORKING
-  R-->>C: Task INPUT_REQUIRED: which evaluation set?
-  C->>R: SendMessage, same task: the March holdout set
-  R-->>C: status updates, streamed or pushed
-  R-->>C: Task COMPLETED with an artifact
+```play title="An A2A task that stops to ask"
+nodes: Client agent | Remote agent
+nodes: Task
+Client agent -> Remote agent (GET agent card) [Remote agent = shows its skills]: The card says what it can do and how to sign in. Not which model it uses, nor which tools.
+Client agent -> Remote agent (SendMessage) [Task = SUBMITTED]: "Review fraud-detector v3." It asks for an outcome, not for a function. A task with its own id is born.
+Remote agent -> Task (starts) [Task = WORKING; Client agent = free meanwhile]: The client can follow a stream or wait for a notification. It can't see the steps inside.
+Remote agent -> Client agent (a question) [Task = INPUT_REQUIRED; Client agent = has to answer]: Which evaluation set? An MCP tool would have needed that argument from the start. Here the work stops and waits.
+Client agent -> Remote agent (same task id) [Task = WORKING; Client agent = free meanwhile]: "The March holdout set." The id is what makes this an answer and not a new job.
+Remote agent -> Task (artifact) [Task = COMPLETED]: The review goes into an artifact, not into a chat message.
+Task -> Client agent (the review) [Client agent = checks the result]: A completed task accepts no more messages. A follow-up is a new task, with the same `contextId`.
 ```
 
 Over the HTTP+JSON binding, the first message is about as plain as it looks:
@@ -214,7 +204,7 @@ POST /a2a/json/message:send HTTP/1.1
 Host: reviewer.example.com
 Authorization: Bearer <token for reviewer.example.com>
 A2A-Version: 1.0
-Content-Type: application/json
+Content-Type: application/a2a+json
 
 {
   "message": {
@@ -297,7 +287,7 @@ itself.
 
 ```mermaid title="Endpoint-shaped versus task-shaped"
 flowchart TB
-  subgraph before["One tool per endpoint: four calls"]
+  subgraph before["One tool per endpoint: three calls"]
     direction LR
     Q1["Which version<br/>is deployed?"] --> T1["list models"] --> T2["list versions"] --> T3["list inference<br/>services"]
   end
@@ -524,6 +514,26 @@ overhead within one.
 And both are moving. MCP changed its shape this year and deprecated features with a
 twelve-month window; A2A only reached 1.0 this year. Pin the protocol version you test
 against, and read the changelog before you upgrade the SDK.
+
+```quiz
+Your team owns an agent that checks licences, and another agent in the same repository needs it. What do you reach for first?
++ A function call, or one MCP tool
+- A2A, because both ends are agents
+- A2A inside, MCP once it is published
+> What decides is who owns the other end, not what it is made of. Discovery, task states and another sign-in pay off between teams or companies.
+
+Your MCP server must remember a shopping cart between two calls. How, in the current revision?
+- With the session id from the headers
+- It can't: the protocol has no state any more
++ Return a cart id and take it as an argument
+> The protocol has no state, but your server may. The handle travels in the open, so the model can see it and pass it on.
+
+A search finds nothing. What should the tool return?
+- An empty list, because that is the exact answer
++ That nothing matched, and what to try next
+- A protocol error, so that the host retries
+> The reader is a model deciding its next step. An empty list doesn't say whether the name is wrong or the filter hides it.
+```
 
 ## Further reading
 

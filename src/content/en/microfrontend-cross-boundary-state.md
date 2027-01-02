@@ -70,26 +70,28 @@ shared: {
 }
 ```
 
-But sharing correctly is **not always enough**. If the remote loads before the
-host has initialised the share scope, or if versions do not satisfy the declared
-range, federation silently resolves to its own copy. The same code works in
-development and fails deployed, which is the most irritating way to fail.
+But sharing correctly on one side is **not always enough**. The remote falls
+back to its own copy, without stopping the page, if it starts before the host
+has initialised the share scope, if its own configuration is missing `singleton`
+and the version is out of range, or if it imports a subpath such as
+`@scope/shared-ui/context`, which is a different key from `@scope/shared-ui`.
+The same code works in development and fails deployed, which is the most
+irritating way to fail.
 
-```mermaid title="How a correct singleton still ends up duplicated"
-sequenceDiagram
-  participant H as Host
-  participant S as Share scope
-  participant R as Remote
-  alt host initialises first
-    H->>S: register shared-ui 1.4.0
-    R->>S: request shared-ui ^1.2.0
-    S-->>R: host's copy, one context object
-  else remote loads first, or the range does not match
-    R->>S: request shared-ui ^2.0.0
-    S-->>R: nothing compatible
-    Note over R: falls back to its own bundled copy
-    R->>R: createContext() again
-  end
+With `singleton` on both sides, a version mismatch does not duplicate anything:
+webpack uses the one copy there is and prints a warning in the console.
+
+```play title="How a shared package still ends up duplicated"
+nodes: Host | Share scope | Remote
+nodes: Provider | useContext
+Host -> Share scope (register) [Share scope = shared-ui]: The host starts and registers `@scope/shared-ui` as a singleton. So far, everything is right.
+Host -> Provider (render) [Provider = object A]: It renders the `Provider` with the chosen project. The context behind it is object A.
+Remote -> Share scope (shared-ui/context) [Share scope = shared-ui, no subpath]: The remote arrives and imports the context by its subpath. Nobody shared that key.
+Remote [Remote = bundled copy]: So it uses the copy in its own bundle. That file calls `createContext()` again and out comes object B.
+useContext -> Provider (object B?) [useContext = undefined]: The component looks upwards for a provider of object B. There is one right above it, but it is for A. No error, just `undefined`.
+Host -> Share scope (register) [Share scope = shared-ui + context; Remote =; useContext =]: The fix: both sides declare the subpath in `shared` too, and the host registers it.
+Share scope -> Remote (host's copy) [Remote = object A]: The same import now gets the host's copy. `createContext()` has run only once.
+useContext -> Provider (object A?) [useContext = the project]: Same component, same tree. What has changed is the identity of an object.
 ```
 
 ## The stopgap, and why it is not enough
@@ -159,3 +161,23 @@ even when they are byte-identical.
 And that failures returning a default instead of throwing cost the most time. A
 loud error takes you to the place; a silent `undefined` takes you to search in
 the wrong place for two days.
+
+```quiz
+In a remote, `useContext` returns `undefined` although the `Provider` is clearly above. What do you look at first?
+- Whether the API returned the project
++ Whether two copies of the library are loaded
+- Whether the component renders too early
+> The default value means that no provider was found for that exact object. Time and data come later.
+
+Host and remote share `@scope/shared-ui` as a singleton. The remote imports `@scope/shared-ui/context`. What happens?
++ It may bundle its own copy
+- It is shared, because it is the same package
+- The build fails
+> Federation compares the import with the keys in `shared`, and a subpath is another key. It has to be declared separately.
+
+The chosen project is in `localStorage` and the user has two tabs with two projects. What happens?
+- Each tab keeps its own
+- The browser blocks the second write
++ The last one to write wins in both
+> `localStorage` belongs to the whole origin. A store that hangs from the page lives and dies with its tab.
+```

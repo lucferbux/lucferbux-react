@@ -100,14 +100,15 @@ Este es el fallo que más daño hace, y es silencioso. Un fichero de reglas que 
 
 En este repositorio, `AGENTS.md` afirmaba durante meses que el despliegue era Firebase Hosting. El workflow se había borrado hacía tiempo y el sitio estaba en Netlify. Cualquier asistente que leyera ese fichero razonaba sobre una infraestructura inexistente.
 
-```mermaid title="The life of a rule"
-stateDiagram-v2
-  [*] --> True: written, with its why
-  True --> Fixed: someone fixes the problem
-  Fixed --> Deleted: rule removed in the same commit
-  Fixed --> Stale: rule left behind
-  Stale --> Misleading: assistant trusts it
-  Deleted --> [*]
+```play title="Cómo una regla cierta empieza a hacer daño"
+nodes: You | AGENTS.md
+nodes: Code | Assistant
+You -> AGENTS.md (a rule) [AGENTS.md = Firebase Hosting; Code = Firebase Hosting]: El fichero dice dónde se despliega el sitio. El día que lo escribes es verdad.
+You -> Code (move to Netlify) [Code = Netlify]: El sitio se muda y el workflow antiguo se borra. Todo funciona, así que nada te recuerda el fichero de reglas.
+AGENTS.md -> Assistant (read at the start) [Assistant = believes Firebase]: Cada sesión nueva lee primero la regla y se la cree. No tiene ningún motivo para dudar.
+Assistant -> Code (a change) [Code = Netlify, dead config]: Pídele una redirección nueva, por ejemplo, y puede ponerla en `firebase.json`. Tiene buena pinta, y no le llegará a ningún visitante.
+You -> AGENTS.md (fix the rule) [AGENTS.md = Netlify]: El arreglo es una línea. En el mismo commit que la mudanza, los dos pasos anteriores no existirían.
+AGENTS.md -> Assistant (read at the start) [Assistant = knows Netlify]: La siguiente sesión parte de lo que es verdad ahora.
 ```
 
 > [!IMPORTANT]
@@ -128,6 +129,20 @@ unmodified tree first with `npm run visual:baseline`.
 ```
 
 Un asistente que sabe cómo verificarse a sí mismo deja de proponer cambios y empieza a proponer cambios comprobados. Es la diferencia entre una sugerencia y un parche.
+
+```quiz
+¿Cuál de estas merece una línea en el fichero de reglas?
+- Los componentes están en `src/components`
++ `legacy/` todavía se usa en producción
+- Escribe código limpio, con nombres claros
+> El nombre de la carpeta sugiere lo contrario de la verdad, y para eso sirve una regla. La primera se ve listando la carpeta, y la tercera no cambia ninguna decisión.
+
+Alguien arregla el problema del que avisaba una regla. ¿Qué va en ese commit?
+- Solo el arreglo; las reglas se revisan cada trimestre
+- El arreglo, y una nota de que la regla ya importa menos
++ El arreglo, y la regla borrada
+> A partir de ese commit la regla es falsa, y el asistente se la creerá en todas las sesiones hasta que alguien se dé cuenta.
+```
 
 ## La prueba de fuego
 

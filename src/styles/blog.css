@@ -650,7 +650,7 @@
   border: 1px dashed var(--blog-accent);
   font-size: 14px;
   font-weight: 600;
-  color: var(--blog-accent);
+  color: var(--blog-teal);
 }
 
 .steps-blog-loop span {

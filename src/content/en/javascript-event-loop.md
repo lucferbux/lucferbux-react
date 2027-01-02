@@ -101,19 +101,18 @@ console.log("end");
 // timeout
 ```
 
-```mermaid title="Who runs when"
-sequenceDiagram
-  participant S as Call stack
-  participant M as Microtask queue
-  participant T as Task queue
-  Note over S: logs "script"
-  S->>T: setTimeout callback
-  S->>M: then callback
-  Note over S: logs "end", script finishes
-  M->>S: drained first
-  Note over S: logs "promise"
-  T->>S: next task
-  Note over S: logs "timeout"
+```play title="Who runs when"
+nodes: Call stack | Environment
+nodes: Microtasks | Tasks
+nodes: Console
+Call stack -> Console (log) [Call stack = script; Console = script]: The script itself is the first task. It goes on the stack and logs its first line.
+Call stack -> Environment (setTimeout) [Environment = timer, 0 ms]: The engine hands the callback to the environment and moves on. It does not wait.
+Environment -> Tasks (timer fires) [Environment =; Tasks = timeout callback]: The timer is up, so the callback joins the task queue. The stack is busy, and there it stays.
+Call stack -> Microtasks (then) [Microtasks = promise callback]: The promise is already resolved, so its `.then` callback goes straight to the microtask queue.
+Call stack -> Console (log) [Console = script, end]: Still the same script: it logs its last line. Two callbacks are waiting and neither has run.
+Call stack [Call stack = empty]: The script returns and the stack empties. Only now does the event loop choose.
+Microtasks -> Call stack (drained first) [Microtasks = empty; Call stack = promise callback; Console = script, end, promise]: Microtasks go first, all of them, even though this one was queued after the timer.
+Tasks -> Call stack (next task) [Tasks = empty; Call stack = timeout callback; Console = … promise, timeout]: With no microtasks left, the loop takes one task. The 0 ms timer comes last.
 ```
 
 `promise` comes out before `timeout` even though it was registered later. This has an uncomfortable practical consequence: a chain of microtasks that regenerates itself **blocks rendering indefinitely**, because the event loop never reaches the next task.
@@ -154,6 +153,26 @@ console.log("c");
 
 > [!TIP]
 > When a timer fires late, the question isn't "what's wrong with the timer" but "what was on the stack". The Performance panel's long tasks (anything over 50 ms) are usually the answer.
+
+```quiz
+A click handler runs a 300 ms calculation. You wrap the same calculation in `setTimeout(fn, 0)`. What changes?
+- The page stays responsive while it runs
++ The freeze starts a little later
+- The browser runs it on the timer's thread
+> The callback still needs the call stack, and it keeps it for 300 ms. To stay responsive, split the work or send it to a Web Worker.
+
+A `.then` callback queues another `.then`, which queues another, without end. What happens to a click?
++ It waits forever
+- It runs between two microtasks
+- It runs on the next turn, as with `setTimeout`
+> The microtask queue has to be empty before the loop takes another task, and a click is a task. Here it never empties.
+
+You call an `async` function without `await`. When does the code before its first `await` run?
+- After the current script ends
+- In the next microtask
++ Immediately, before the call returns
+> An `async` function runs synchronously until its first `await`. Only the rest becomes a microtask.
+```
 
 ## The mental model
 

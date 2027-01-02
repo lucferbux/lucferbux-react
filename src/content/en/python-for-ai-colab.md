@@ -16,18 +16,14 @@ Three habits that are convenient while exploring and are bugs in production:
 
 **Out-of-order execution.** A cell defines a variable, you delete the cell, and the code keeps working because the value lives in the kernel.
 
-```mermaid title="Why the notebook still works"
-sequenceDiagram
-  participant You
-  participant N as Notebook
-  participant K as Kernel
-  You->>N: Run cell 3 — model = load()
-  N->>K: model now lives here
-  You->>N: Delete cell 3
-  You->>N: Run cell 7 — model.predict(x)
-  K-->>N: Works: model is still in memory
-  You->>N: Restart and run all
-  K-->>N: NameError: name 'model' is not defined
+```play title="Why the notebook still works"
+nodes: You | Notebook | Kernel
+You -> Notebook (run cell 3) [Notebook = cell 3, cell 7; Kernel = empty]: Cell 3 says `model = load()`. Cell 7 uses `model`.
+Notebook -> Kernel (load) [Kernel = has model]: The value does not live in the cell. It lives in the kernel, which is another process.
+You -> Notebook (delete cell 3) [Notebook = cell 7]: You tidy up and delete the cell. Nobody tells the kernel.
+Notebook -> Kernel (run cell 7) [Kernel = has model, predicts]: It works. From here on, what you see on screen can no longer produce the result you get.
+You -> Kernel (restart) [Kernel = empty]: The next day you open it again, or a colleague does. The kernel starts with nothing.
+Notebook -> Kernel (run all) [Kernel = NameError]: `name 'model' is not defined`. The error is from yesterday, when you deleted the cell. You are only seeing it now.
 ```
 
 > [!TIP]
@@ -138,7 +134,7 @@ def embed(text: str) -> tuple[float, ...]:
     return tuple(client.embed(text))
 ```
 
-`lru_cache` needs hashable arguments and returns, hence the tuple rather than a list.
+`lru_cache` only needs its arguments to be hashable. The tuple is for another reason: every caller gets the same cached object, and if it were a list, one of them could change it for the rest.
 
 ## Measure before you have opinions
 
@@ -161,6 +157,26 @@ def accuracy() -> float:
 ```
 
 `classify` returns a score per label, so the check takes the highest one. Twenty hand-written cases turn "I think it's better now" into a number. Without them, every prompt or model change is an opinion, and opinions can't be compared to each other.
+
+```quiz
+Your notebook works. A colleague opens it, runs everything and gets a `NameError`. What is the most likely cause?
+- They have another version of Python
++ Your kernel still holds a value that no cell creates any more
+- They ran the cells too fast
+> Restart and run all on your machine, and you will see the same error. Do it before sharing.
+
+A prediction takes 50 ms, but every request takes eight seconds. What do you look at first?
++ Whether the model is loaded inside the function
+- Whether you need a GPU
+- Whether the text should be shorter
+> The prediction is fast. The eight seconds go on something that is repeated in each request, and reading the weights is the usual one.
+
+You change the prompt and the three examples you try look better. Do you keep it?
+- Yes, three out of three is clear enough
+- Yes, if a colleague agrees
++ Not yet: you run the same twenty cases before and after
+> You chose those three examples after the change, and you wanted them to work. Fixed cases also show what got worse.
+```
 
 ## The summary
 

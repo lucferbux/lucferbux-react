@@ -262,6 +262,7 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 │   │   ├── animations/       # MockupAnimation — see Landmine 4
 │   │   ├── backgrounds/      # Wave SVG stacks (WaveHero, WaveBody, …)
 │   │   ├── blog/             # BlogPost markdown renderer, CodePenEmbed
+│   │   │   └── interactive/  # play / quiz / sim blocks; each simulator is its own chunk
 │   │   ├── buttons/ cards/ common/ home/ layout/ news/ posts/ projects/ terms/ text/
 │   ├── content/{en,es}/      # Markdown blog posts (YAML frontmatter)
 │   ├── data/
@@ -270,7 +271,7 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 │   │   ├── model/            # TypeScript interfaces
 │   │   └── schema/           # CollectionSchema descriptors driving the admin
 │   ├── hooks/                # useFirestoreCollection, useAuth, useActiveSection, useMediaQuery
-│   ├── styles/               # globals.css (@theme + dark mode), blog.css
+│   ├── styles/               # globals.css (@theme + dark mode), blog.css, blog-interactive.css
 │   └── utils/                # parseFrontmatter, localized
 ├── tests/
 │   ├── setup.ts  unit/  integration/
@@ -314,7 +315,7 @@ downloads ~870 KB of JS instead of one ~2 MB chunk. Check `<link rel="moduleprel
 
 ### i18n
 
-- All user-facing strings go through `useT()` against the typed dictionaries in `src/i18n/`.
+- All user-facing strings go through `useTranslation()` against the typed dictionaries in `src/i18n/`.
   A missing key is a compile error.
 - Firestore text goes through `pick()` in `src/utils/localized.ts`.
 - Dates format with `Intl.DateTimeFormat(locale)` — never raw frontmatter strings.

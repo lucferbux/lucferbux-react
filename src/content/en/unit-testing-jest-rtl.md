@@ -104,6 +104,18 @@ expect(screen.getByText("Error")).not.toBeInTheDocument();    // never passes: g
 expect(await screen.findByText("Saved")).toBeInTheDocument(); // after a request
 ```
 
+```play title="What findBy does while the request is in flight"
+nodes: Test | Component
+nodes: API mock | DOM
+Test -> Component (click) [Component = saving]: The test clicks Save, like a person would.
+Component -> API mock (save) [API mock = pending promise; DOM = Saving…]: The component asks for the save and shows a loading text. The promise has not resolved.
+Test -> DOM (getByText) [Test = getBy would throw]: With `getByText("Saved")` the test ends here. It looks once, finds nothing and throws.
+Test -> DOM (findByText) [Test = findBy, retrying]: With `findByText` the same miss is not a failure yet. It returns a promise and keeps looking.
+API mock -> Component (resolved) [API mock = resolved; Component = saved]: The mock answers and the component updates its state.
+Component -> DOM (render) [DOM = Saved]: The text changes. `findBy` looks again on every DOM change, and every 50 ms just in case.
+DOM -> Test (element) [Test = passes]: It found it, so the promise resolves. If a second had gone by without it, it would have failed here.
+```
+
 > [!CAUTION]
 > `getBy` inside a `.not` assertion can never pass: when the element is absent, `getBy` throws before `expect` ever sees it. Absence is always `queryBy`.
 
@@ -198,3 +210,23 @@ With the filter above, the sabotage is one line:
 
 > [!TIP]
 > I do it whenever I write the first test for a module, and it has saved me from more than one green suite that was checking absolutely nothing.
+
+```quiz
+A modal closes after a request, and you want to check that its title has gone. Which one is right?
+- `getBy` with `.not`
++ `queryBy` with `.not`, inside `waitFor`
+- `await findBy` with `.not`, because it already waits
+> `queryBy` is the only one that can say "it is not there", and `waitFor` gives it time to go. The other two need to find the element first.
+
+You move the filtering from the component to a hook and three tests fail. The screen works the same. What does that tell you?
+- The hook has a bug
+- You need to mock the hook
++ Those tests were looking at the inside
+> If the user sees the same, a test about what the user sees should not notice. Those three were tied to how it was built.
+
+`getByRole("button", { name: /delete/i })` does not find your icon button. What do you do?
++ Give the button an accessible name
+- Switch to `getByTestId`
+- Look for the icon's class
+> The test found a real problem: a screen reader cannot name that button either. The other two make the test pass and leave the problem there.
+```

@@ -14,7 +14,7 @@ A front-end monolith doesn't fail for technical reasons. It fails when eight tea
 
 Three symptoms show up together:
 
-- One team's green test blocks a deployment from another team that changed nothing.
+- One team's failing test blocks a deployment from another team that changed nothing.
 - Release cadence is set by the slowest team rather than by the product.
 - Adding a new feature means modifying code that isn't yours.
 
@@ -107,6 +107,18 @@ Worth being honest about the price, because it isn't small.
 
 **You need contract tests.** Each module's unit tests say nothing about integration. You need a layer — contract tests, or an end-to-end smoke run of the container with the real modules — that does.
 
+```play title="A renamed field, with both modules in production"
+nodes: Team B CI
+nodes: Module B | Module A
+Module B -> Module A (project:selected) [Module B = v1; Module A = reads projectName]: B announces the chosen project with an event and A reads `detail.projectName`. That field is a contract, even if nobody wrote it down.
+Team B CI [Team B CI = green]: Team B renames the field to `project`. Its unit tests pass, because none of them knows that A is listening.
+Team B CI -> Module B (deploy) [Module B = v2, renamed]: B ships without asking anyone. It is exactly what the architecture was for.
+Module B -> Module A (project:selected) [Module A = gets undefined]: A breaks without having changed a line, and it breaks in production.
+Team B CI -> Module B (deploy) [Module B = v3, sends both]: The repair is a compatibility window: for a while the event carries the old field and the new one.
+Module B -> Module A (project:selected) [Module A = works, on project]: A recovers at once, and its team moves to the new field when it suits them. Only then can B drop the old one.
+Team B CI [Team B CI = red, contract test]: With a contract test that says what A reads, the rename would have stopped here, before the first deploy.
+```
+
 ## The pattern that has worked best
 
 On the platform I work on, the combination that has proved sustainable is:
@@ -155,4 +167,24 @@ rules: {
     }],
   }],
 }
+```
+
+```quiz
+Two teams share the front end and nobody is blocking anybody. What do you choose?
+- Module Federation, to be ready for more teams
++ One application with folder boundaries and a lint rule
+- One npm package per team, composed in the build
+> The problem that modules solve is not there yet. If it arrives one day, those boundaries are where you will cut.
+
+A module needs to know which project was chosen in another one. Where does it read it?
+- From the other module's store
+- From a store in the common library
++ From the URL
+> Reading another module's store ties the two together again. The URL is public, can be bookmarked and survives a reload.
+
+You rename a field of an event. The unit tests of both modules pass. Can you deploy?
++ No, neither suite tests what travels between them
+- Yes, continuous integration is green
+- Yes, if both use the same version of the library
+> Each suite checks its own side. What is broken lives in between, and only a contract test or a smoke run with the real modules looks there.
 ```

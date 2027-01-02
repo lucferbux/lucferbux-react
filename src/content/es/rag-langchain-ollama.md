@@ -25,18 +25,17 @@ Si tu problema es «el modelo no conoce nuestra documentación interna», el fin
 
 ## Las cuatro piezas
 
-```mermaid title="Two pipelines: index once, query every time"
-flowchart TB
-  subgraph index["Indexing — when the documents change"]
-    direction LR
-    L["Load"] --> S["Split"] --> E["Embed"]
-  end
-  subgraph query["Query — every question"]
-    direction LR
-    Q["Question"] --> R["Retrieve top k"] --> P["Prompt"] --> M["LLM"] --> A(["Answer"])
-  end
-  index --> DB[("Chroma")]
-  DB --> query
+```play title="Indexar una vez y responder a una pregunta"
+nodes: Documents | Embedding model | Chroma
+nodes: Your code | LLM
+Documents -> Embedding model (chunks) [Documents = split in chunks]: Primero, indexar. Los documentos se trocean y cada fragmento se convierte en un vector.
+Embedding model -> Chroma (vectors) [Chroma = 120 chunks]: Los vectores se guardan junto a su texto. Esto pasa una vez, y el LLM no ha intervenido.
+Your code -> Embedding model (question) [Your code = has a question]: Ahora alguien pregunta cómo se despliega el servicio. La pregunta pasa por el mismo modelo de embeddings; si no, no se podrían comparar.
+Embedding model -> Chroma (vector) [Chroma = finding nearest 4]: Chroma busca los fragmentos cuyos vectores están más cerca del de la pregunta.
+Chroma -> Your code (4 chunks) [Chroma = 120 chunks; Your code = has 4 chunks]: Devuelve cuatro, siempre. Si ninguno tiene la respuesta, aquí nada te avisa.
+Your code -> LLM (prompt) [LLM = reads 4 chunks]: El prompt lleva las instrucciones, los cuatro fragmentos con su fuente y la pregunta. Es todo lo que el LLM sabe de tus documentos.
+LLM -> Your code (answer) [LLM = keeps nothing; Your code = answer + source]: Responde y cita. La siguiente pregunta empieza de cero.
+Documents -> Embedding model (new version) [Documents = 1 page changed; Chroma = page re-indexed]: Cambia la página de despliegue. Vuelves a indexar esa página y la siguiente respuesta ya está al día. Nadie ha entrenado nada.
 ```
 
 ```python
@@ -63,7 +62,7 @@ splitter = RecursiveCharacterTextSplitter(
 chunks = splitter.split_documents(docs)
 ```
 
-`RecursiveCharacterTextSplitter` intenta partir primero por párrafos, luego por frases y sólo al final por caracteres, así que respeta la estructura. El solape de 200 no es decorativo: sin él, una frase que cae justo en la frontera pierde su contexto y deja de ser recuperable.
+`RecursiveCharacterTextSplitter` intenta partir primero por párrafos, luego por líneas, después por palabras y sólo al final por caracteres, así que respeta la estructura. El solape de 200 no es decorativo: sin él, una frase que cae justo en la frontera pierde su contexto y deja de ser recuperable.
 
 **3 · Indexar.** Convertir cada fragmento en un vector y guardarlo.
 
@@ -107,7 +106,9 @@ chain = (
 print(chain.invoke("How is the service deployed?"))
 ```
 
-Esa instrucción de «si el contexto no contiene la respuesta, di que no lo sabes» hace más por reducir alucinaciones que cualquier ajuste del modelo. > [!TIP]
+Esa instrucción de «si el contexto no contiene la respuesta, di que no lo sabes» hace más por reducir alucinaciones que cualquier ajuste del modelo.
+
+> [!TIP]
 > Sin ella, el modelo rellenará el hueco con lo que le parezca plausible.
 
 `format_docs` está por lo mismo: si la ruta de la fuente no va en el contexto, el modelo no tiene nada que citar.
@@ -133,7 +134,11 @@ from langchain_text_splitters import MarkdownHeaderTextSplitter
 splitter = MarkdownHeaderTextSplitter(
     headers_to_split_on=[("#", "h1"), ("##", "h2"), ("###", "h3")],
 )
-sections = splitter.split_text(markdown_text)  # one chunk per section, headers kept as metadata
+sections = []
+for doc in docs:
+    for section in splitter.split_text(doc.page_content):  # one chunk per section, headers kept as metadata
+        section.metadata["source"] = doc.metadata["source"]  # format_docs needs it
+        sections.append(section)
 ```
 
 **La pregunta y el documento no usan las mismas palabras.** La búsqueda vectorial captura similitud semántica, pero falla con nombres propios, códigos de error y siglas. La solución práctica es la búsqueda híbrida: combinar vectores con BM25 y fusionar los resultados.
@@ -173,13 +178,33 @@ Envuelve `hybrid` en un `RunnableLambda` y entra en la cadena en lugar de `retri
 def recall_at_k(questions, expected_sources, k=4):
     hits = 0
     for q, expected in zip(questions, expected_sources):
-        got = [d.metadata["source"] for d in retriever.invoke(q)[:k]]
+        got = [d.metadata["source"] for d in store.similarity_search(q, k=k)]
         hits += expected in got
     return hits / len(questions)
 ```
 
 > [!IMPORTANT]
 > Si ese número es bajo, el problema está en la recuperación y cambiar de LLM no va a arreglarlo.
+
+```quiz
+El bot dice que no lo sabe. Lo compruebas, y el fragmento correcto no estaba entre los cuatro recuperados. ¿Qué cambias?
+- El LLM, por uno más grande
++ El troceado o la búsqueda
+- El prompt, para que se esfuerce más
+> El LLM no llegó a ver la respuesta. Empujarlo a contestar de todos modos es la forma de conseguir una inventada.
+
+La gente busca `ERR_4012` y le salen páginas sobre errores en general. ¿Qué ayuda más?
+- Subir `k` a 20
+- Pedirle al LLM que ignore las páginas demasiado generales
++ Añadir BM25 y fusionar las dos listas
+> Un código de error apenas tiene significado para un modelo de embeddings, pero es una palabra exacta. Y BM25 encuentra palabras exactas.
+
+Cambias a un modelo de embeddings mejor. ¿Qué pasa con el índice?
++ Hay que construirlo otra vez, con todos los documentos
+- Nada, un vector es un vector
+- Solo necesitan el modelo nuevo los documentos que cambien desde ahora
+> Cada modelo tiene su propio espacio. Comparar una pregunta de uno con fragmentos de otro da distancias que no significan nada.
+```
 
 ## Por qué en local
 

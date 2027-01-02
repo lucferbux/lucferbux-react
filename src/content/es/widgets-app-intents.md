@@ -34,21 +34,17 @@ SwiftUI de cada entrada por adelantado y archiva el resultado. Cuando llega la
 fecha de una entrada, el sistema pone la vista ya renderizada. Tu proceso puede
 llevar rato muerto.
 
-```mermaid title="How WidgetKit asks for and renders a timeline"
-sequenceDiagram
-  autonumber
-  participant WK as WidgetKit
-  participant P as TimelineProvider<br/>(widget extension)
-  participant G as App Group container
-  participant V as SwiftUI view
-  WK->>P: timeline(for: configuration, in: context)
-  P->>G: read the last snapshot
-  P-->>WK: Timeline(entries, policy: .after(next :50))
-  loop for each entry
-    WK->>V: render entry, archive the result
-  end
-  Note over WK: entry dates arrive:<br/>the archived views are shown
-  Note over WK: the policy date arrives and<br/>budget allows: ask again
+```play title="Una timeline del widget de códigos"
+nodes: WidgetKit | Widget extension | App Group
+nodes: Home Screen
+WidgetKit -> Widget extension (timeline) [Widget extension = running; App Group = accounts, key]: WidgetKit arranca tu extensión y le pide una timeline. Es tu turno, y va a ser corto.
+Widget extension -> App Group (read) [Widget extension = knows 10 codes]: Lee las cuentas del contenedor compartido. Un código solo depende del secreto y de la hora, así que puede calcular los diez siguientes.
+Widget extension -> WidgetKit (10 entries) [WidgetKit = 10 entries, atEnd]: Devuelve una entrada por código, cada una con su fecha, y una política: vuelve a preguntarme al final.
+WidgetKit -> Widget extension (render) [WidgetKit = 10 archived views]: Las diez vistas se dibujan ahora y se archivan.
+Widget extension [Widget extension = not running]: El sistema puede cerrar tu proceso. Ya no se ejecuta nada de lo que escribiste.
+WidgetKit -> Home Screen (entry 1) [Home Screen = code 1]: Llega la primera fecha y el sistema muestra la primera vista.
+WidgetKit -> Home Screen (entry 2) [Home Screen = code 2]: Treinta segundos después pone la segunda. Tu código no ha intervenido.
+WidgetKit -> Widget extension (timeline) [WidgetKit = asks again; Widget extension = running; Home Screen = code 10]: Se acaban las entradas y vuelve a preguntar, si el presupuesto lo permite. Hasta entonces, en pantalla sigue el último código.
 ```
 
 Todo lo demás se deduce de ese modelo. No puedes tener un temporizador, no puedes
@@ -346,22 +342,16 @@ El *intent* del control declara `isDiscoverable = false`, para que no aparezca
 como acción aparte en Atajos, y `authenticationPolicy = .requiresAuthentication`,
 para que nunca entregue un código con el dispositivo bloqueado:
 
-```mermaid title="From the Action button to the clipboard"
-sequenceDiagram
-  autonumber
-  actor U as User
-  participant S as System
-  participant X as Widget extension
-  participant G as App Group
-  participant P as Pasteboard
-  U->>S: press the Action button
-  Note over S: device locked? unlock first
-  S->>X: CopyControlCodeIntent.perform()
-  Note over X: app lock on? Face ID / passcode
-  X->>G: load accounts, decrypt the chosen one
-  X->>P: prefix + code, local-only, expiring
-  X-->>S: .result()
-  S->>X: reload the control's value
+```play title="Del botón de Acción al portapapeles"
+nodes: User | System | Widget extension
+nodes: App Group | Pasteboard
+User -> System (Action button) [System = device locked; App Group = sealed accounts; Pasteboard = empty]: Tienes el iPhone en la mano, todavía bloqueado.
+System -> User (unlock) [System = device unlocked]: El intent declara `.requiresAuthentication`, así que el sistema te pide desbloquear antes de ejecutar nada.
+System -> Widget extension (perform) [Widget extension = app lock is on]: Ahora se ejecuta el intent. Este usuario ha activado además el bloqueo de la app, y eso no lo puede saber ninguna política estática.
+Widget extension -> User (Face ID) [Widget extension = authenticated]: `requireIfLocked()` pide Face ID o el código. Con el bloqueo de la app desactivado, vuelve en el acto.
+Widget extension -> App Group (read) [Widget extension = has the code]: Solo ahora se descifra un secreto.
+Widget extension -> Pasteboard (prefix + code) [Pasteboard = code, this device]: El código se copia solo para este dispositivo, y con fecha de caducidad.
+Widget extension -> System (result) [Widget extension = done; Pasteboard = empty again]: El intent termina y el sistema recarga el control. Más tarde, el código copiado caduca solo.
 ```
 
 La comprobación del bloqueo de la app merece un comentario. `authenticationPolicy`
@@ -498,6 +488,26 @@ premian la misma disciplina: decide cuáles son tus datos, ponlos donde todos lo
 procesos puedan leerlos y describe las acciones como *intents* en lugar de como
 pantallas. Hecho eso, un widget, un control, una frase de Siri y un atajo son
 sobre todo declaraciones.
+
+```quiz
+Tu widget necesita una cuenta atrás que cambie cada segundo. ¿Cómo la haces?
+- Con una entrada de la timeline por segundo
++ Con `Text(timerInterval:)`, en una sola entrada
+- Con un `Timer` dentro de la vista
+> El sistema anima esa vista sin ejecutar tu código. Un `Timer` no tiene proceso en el que vivir, y una entrada por segundo va mucho más allá de lo que promete WidgetKit.
+
+Tu widget deja elegir uno de los sitios que la persona ha guardado en la app. ¿Qué es ese parámetro?
+- Un `AppEnum` con los sitios más populares
+- Un campo de texto donde escribir el nombre
++ Un `AppEntity`, con una consulta que lee el App Group
+> Un `AppEnum` queda fijado al compilar. Los datos de cada usuario necesitan una consulta, y la consulta se ejecuta en la extensión, así que los datos tienen que estar en el contenedor compartido.
+
+La app se actualiza en primer plano y los datos no han cambiado. ¿Recargas los widgets?
++ No, enseñarían lo mismo
+- Sí, las recargas desde primer plano son gratis
+- Sí, o WidgetKit pensará que el widget está abandonado
+> No cuenta para el presupuesto, pero despierta a la extensión y vuelve a dibujar todas las vistas. Compara primero y recarga después.
+```
 
 ## Para seguir aprendiendo
 

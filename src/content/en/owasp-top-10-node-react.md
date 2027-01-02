@@ -10,27 +10,22 @@ featuredImage: "/images/banners/owasp-top-10-node-react.svg"
 
 The OWASP Top 10 often reads as a list of abstractions. In an ordinary Node and React application, nearly every category boils down to a few very recognisable lines of code.
 
+> [!NOTE]
+> The numbers here are from the 2021 list. The 2025 edition moves some of them: misconfiguration is now A02, cryptographic failures A04 and injection A05, and vulnerable components are part of A03, software supply chain failures. Access control is still A01 and authentication A07. The code is the same.
+
 ## A01 · Broken access control
 
 The number one category by frequency, and it almost always has the same shape: the server checks **that you're authenticated** but not **that the resource is yours**.
 
-```mermaid title="Any valid token, any order"
-sequenceDiagram
-  autonumber
-  participant B as Bob (logged in)
-  participant API as API
-  participant DB as Database
-  B->>API: GET /api/orders/42 (Alice's order)
-  API->>API: requireAuth — Bob's token is valid
-  alt findById(42)
-    API->>DB: { _id: 42 }
-    DB-->>API: Alice's order
-    API-->>B: 200 with Alice's data
-  else findOne with ownership
-    API->>DB: { _id: 42, userId: bob }
-    DB-->>API: null
-    API-->>B: 404
-  end
+```play title="The same request, before and after the fix"
+nodes: Bob | API | Database
+Bob -> API (GET order 42) [Bob = his own token]: Bob is logged in and changes the number in the URL. Order 42 is Alice's.
+API [API = token is valid]: `requireAuth` lets him through, and it is right: he is Bob. Nobody has asked whose order it is.
+API -> Database (id 42) [Database = Alice's order]: `findById(42)` finds it. The query does not know that Bob exists.
+API -> Bob (200) [Bob = has Alice's data]: There was no error and no odd line in the log. All he needed was his own account.
+Bob -> API (GET order 42) [Bob = his own token; API = token is valid; Database =]: Same request, same token, now against the fixed version.
+API -> Database (id 42 and Bob) [Database = no match]: Ownership is part of the query, so Alice's order is not even read.
+API -> Bob (404) [Bob = learns nothing]: He gets the same answer as for an order that does not exist.
 ```
 
 ```diff title="src/routes/orders.js"
@@ -83,6 +78,8 @@ flowchart LR
 + });
 ```
 
+The example looks up the password in the query so that it fits in two lines. In a real login you find the user by email and compare the hash, as in A02 below.
+
 The structural defence is validating the schema at the edge, with Zod or Joi, and rejecting what doesn't fit instead of trying to clean it up:
 
 ```js title="src/routes/auth.js" {3-6}
@@ -113,7 +110,8 @@ React escapes content by default, so classic XSS doesn't apply. Two gaps remain:
 
 // 2. User-controlled URLs
 <a href={userUrl}>Profile</a>
-// javascript:alert(1) executes on click
+// javascript:alert(1) executes on click, up to React 18.
+// React 19 blocks javascript: URLs, but not a link to a phishing site.
 ```
 
 For the second case, validate the protocol:
@@ -204,6 +202,26 @@ On this very site, `npm audit` went from 39 vulnerabilities to zero, and one of 
 
 > [!CAUTION]
 > Look at what's in `overrides` before trusting the result: a dependency chain is only as secure as the oldest pin somebody left in it.
+
+```quiz
+An internal page is only linked from the admin menu, and the menu is hidden for everyone else. Is its API protected?
+- Yes, nobody else knows the URL
+- Yes, if the session cookie is `httpOnly`
++ No, until the server checks the role
+> The menu is in the browser, and anyone can call the API without it. The cookie says who you are, not what you may do.
+
+A login gets `{"$ne": null}` as the password. Which fix covers the next strange value too?
++ A schema that only accepts strings
+- Removing every `$` from the body
+- Escaping the quotes
+> A schema says what is allowed, so it does not need to know the attack. Cleaning means guessing each trick, and here there was not even a quote.
+
+Your users table leaks. Why does it matter that the passwords used bcrypt and not SHA-256?
+- bcrypt can be decrypted only with your key
++ Each guess costs the attacker far more
+- SHA-256 hashes can be reversed
+> Neither can be reversed: the attacker guesses and compares. SHA-256 allows billions of guesses a second, and bcrypt is slow on purpose.
+```
 
 ## The minimum viable set
 
