@@ -138,12 +138,16 @@ no longer matches its source. Without that, somebody edits the derived file —
 with the best intentions, fixing something on a Friday — and the system quietly
 stops having a single source until someone notices months later.
 
-```mermaid title="The check that keeps one source"
-flowchart TB
-  E["Someone edits the MUI theme"] --> CI["CI regenerates it from the tokens"]
-  CI --> D{"Same as<br/>committed?"}
-  D -- "yes" --> OK(["Pass"])
-  D -- "no" --> F(["Fail: edit the tokens instead"])
+```play title="A change in the source, and a shortcut on a Friday"
+nodes: Developer | CI
+nodes: Tokens | Generator | MUI theme
+Developer -> Tokens (new blue) [Tokens = new blue; MUI theme = old blue]: The right way: the colour changes in the token file, the only one that people edit.
+Generator -> MUI theme (write) [MUI theme = new blue]: The script reads the tokens and writes the theme again. Both files go in the same commit.
+CI -> Generator (regenerate) [CI = no diff, passes]: CI does the same and compares. What comes out is what was committed.
+Developer -> MUI theme (hand edit) [MUI theme = patched by hand; CI =]: Friday: a colour looks wrong and somebody fixes it straight in the theme. On screen it looks perfect.
+CI -> Generator (regenerate) [CI = diff, fails]: CI regenerates from the tokens and the patch disappears. `git diff` is not empty, so the pipeline stops.
+Developer -> Tokens (same fix) [Tokens = fixed]: The same fix, now in the source. It takes one minute more.
+Generator -> MUI theme (write) [MUI theme = fixed; CI = no diff, passes]: The theme is derived again and CI is happy. The next person who regenerates it will not lose anything.
 ```
 
 In CI it is two lines — regenerate, then fail if the tree changed:
@@ -164,3 +168,23 @@ That "a design system" is not a component library. The library is the visible,
 replaceable part; the system is the decisions, and those fit in a JSON file.
 When we had to cross a border between two products, the only thing that could
 cross it was precisely that.
+
+```quiz
+In the MUI product, the module's tables look too tight. Will a new spacing token fix it?
+- Yes: density is made of spacing
++ Not on its own
+- Yes, if you also map each component to its equivalent
+> Density is spread across the default padding of each component. A token changes a value, not how thirty components use it.
+
+Somebody corrects a colour directly in the generated theme. What should stop them?
+- A comment at the top of the file
+- The code review
++ A step in CI that regenerates and compares
+> The change looks right on screen, so a person lets it through. A comparison does not get tired on a Friday.
+
+Why not use neutral tokens and derive both themes?
++ Each product release would have to be translated
+- MUI does not accept neutral tokens
+- Two generated themes cannot be checked in CI
+> It works, but one of the two systems is in charge. If the source is its own vocabulary, updating is copying a file.
+```

@@ -16,18 +16,14 @@ Tres costumbres que en exploración son cómodas y en producción son bugs:
 
 **Ejecución fuera de orden.** Una celda define una variable, la borras, y el código sigue funcionando porque el valor vive en el kernel.
 
-```mermaid title="Why the notebook still works"
-sequenceDiagram
-  participant You
-  participant N as Notebook
-  participant K as Kernel
-  You->>N: Run cell 3 — model = load()
-  N->>K: model now lives here
-  You->>N: Delete cell 3
-  You->>N: Run cell 7 — model.predict(x)
-  K-->>N: Works: model is still in memory
-  You->>N: Restart and run all
-  K-->>N: NameError: name 'model' is not defined
+```play title="Por qué el notebook sigue funcionando"
+nodes: You | Notebook | Kernel
+You -> Notebook (run cell 3) [Notebook = cell 3, cell 7; Kernel = empty]: La celda 3 dice `model = load()`. La celda 7 usa `model`.
+Notebook -> Kernel (load) [Kernel = has model]: El valor no vive en la celda. Vive en el kernel, que es otro proceso.
+You -> Notebook (delete cell 3) [Notebook = cell 7]: Haces limpieza y borras la celda. Al kernel no se lo dice nadie.
+Notebook -> Kernel (run cell 7) [Kernel = has model, predicts]: Funciona. Desde aquí, lo que ves en pantalla ya no puede producir el resultado que obtienes.
+You -> Kernel (restart) [Kernel = empty]: Al día siguiente lo vuelves a abrir, o lo abre otra persona. El kernel empieza sin nada.
+Notebook -> Kernel (run all) [Kernel = NameError]: `name 'model' is not defined`. El error es de ayer, de cuando borraste la celda. Solo que lo ves ahora.
 ```
 
 > [!TIP]
@@ -138,7 +134,7 @@ def embed(text: str) -> tuple[float, ...]:
     return tuple(client.embed(text))
 ```
 
-`lru_cache` necesita argumentos y retornos hashables, de ahí la tupla en vez de la lista.
+`lru_cache` solo necesita que los argumentos sean hashables. La tupla es por otro motivo: todas las llamadas reciben el mismo objeto de la caché y, si fuera una lista, una de ellas podría cambiárselo a las demás.
 
 ## Medir antes de opinar
 
@@ -161,6 +157,26 @@ def accuracy() -> float:
 ```
 
 `classify` devuelve una puntuación por etiqueta, así que la comprobación se queda con la más alta. Veinte casos escritos a mano convierten «creo que ahora va mejor» en un número. Sin eso, cada cambio de prompt o de modelo es una opinión, y las opiniones no se pueden comparar entre sí.
+
+```quiz
+Tu notebook funciona. Otra persona lo abre, lo ejecuta entero y le sale un `NameError`. ¿Cuál es la causa más probable?
+- Tiene otra versión de Python
++ Tu kernel conserva un valor que ya no crea ninguna celda
+- Ha ejecutado las celdas demasiado rápido
+> Reinicia y ejecuta todo en tu máquina y verás el mismo error. Hazlo antes de compartirlo.
+
+Una predicción tarda 50 ms, pero cada petición tarda ocho segundos. ¿Qué miras primero?
++ Si el modelo se carga dentro de la función
+- Si hace falta una GPU
+- Si el texto debería ser más corto
+> La predicción es rápida. Los ocho segundos se van en algo que se repite en cada petición, y lo habitual es que sea leer los pesos.
+
+Cambias el prompt y los tres ejemplos que pruebas salen mejor. ¿Te lo quedas?
+- Sí, tres de tres está bastante claro
+- Sí, si a otra persona también se lo parece
++ Todavía no: ejecutas los mismos veinte casos antes y después
+> Esos tres ejemplos los elegiste después del cambio, y querías que salieran bien. Unos casos fijos también enseñan lo que ha empeorado.
+```
 
 ## El resumen
 

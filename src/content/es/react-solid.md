@@ -209,10 +209,14 @@ const DashboardComponent = () => {
 }
 ```
 
-```tsx {3}
+```tsx {2-4,7,27}
 // After: both depend on an abstraction
-const DashboardComponent = () => {
-    const { data, isLoading, error } = useFetchData(apiClient.getDashboardInfo);
+interface DashboardProps {
+    fetcher: () => Promise<DashboardItem[]>;
+}
+
+const DashboardComponent = ({ fetcher }: DashboardProps) => {
+    const { data, isLoading, error } = useFetchData(fetcher);
 
     if (isLoading) {
         return <div>Loading...</div>;
@@ -230,7 +234,43 @@ const DashboardComponent = () => {
         </div>
     );
 }
+
+// The app decides which implementation to use
+<DashboardComponent fetcher={apiClient.getDashboardInfo} />
+```
+
+```play title="El mismo Dashboard, con la API y sin ella"
+nodes: App | Test
+nodes: Dashboard | useFetchData
+nodes: apiClient | Fake fetcher
+App -> Dashboard (fetcher) [Dashboard = got a fetcher]: La aplicación elige la implementación y la pasa como prop. Es el único sitio que nombra a `apiClient`.
+Dashboard -> useFetchData (fetcher) [useFetchData = loading]: El componente se la da al hook sin mirar qué es. Sólo sabe que devuelve una promesa.
+useFetchData -> apiClient (call) [apiClient = real request]: El hook la llama. Esta vez detrás hay una petición de red, pero él no lo sabe.
+apiClient -> useFetchData, Dashboard (data) [apiClient =; useFetchData = has data; Dashboard = shows the list]: La promesa se cumple, el hook guarda los datos y el componente pinta la lista.
+Test -> Dashboard (fake fetcher) [Dashboard = got a fetcher; useFetchData = loading]: Ahora lo monta un test, con una función que devuelve datos fijos. El componente no cambia ni una línea.
+useFetchData -> Fake fetcher (call) [Fake fetcher = fixed data]: Mismo camino, otro final: no hay red, ni servidor, ni módulo que mockear.
+Fake fetcher -> useFetchData, Dashboard (data) [useFetchData = has data; Dashboard = shows the list]: El resultado es el mismo. Eso es depender de una abstracción: cambias lo de abajo y lo de arriba no se entera.
 ```
 
 > [!TIP]
 > `useFetchData` sólo conoce la firma «una función que devuelve una promesa de datos». En un test le pasas un *fetcher* falso y el componente no se entera de que no hay red.
+
+```quiz
+Necesitas un botón que muestre un *spinner* mientras carga. ¿Qué encaja con abierto / cerrado?
+- Añadir una prop `isLoading` a `Button`
++ Un `LoadingButton` que use `Button` por dentro
+- Copiar `Button` y cambiar la copia
+> El componente nuevo extiende a `Button` con `children` y no toca lo que ya funciona. Una prop más es razonable una vez, pero con cada variante `Button` acumula otra condición.
+
+`IconButton` acepta `ButtonProps` pero no le pasa `onClick` a `Button`. ¿Cuándo te enteras?
+- Al compilar
+- Al montar el componente
++ Cuando alguien hace clic y no pasa nada
+> Los tipos dicen qué props acepta, no qué hace con ellas. Por eso sustituir `Button` por `IconButton` rompe la pantalla sin ningún error.
+
+`Avatar` recibe un `user` entero y sólo usa `name` y `photo`. ¿Qué problema te da?
++ Para reutilizarlo te tienes que inventar un `user`
+- Renderiza más lento porque el objeto es grande
+- Incumple la responsabilidad única
+> Pasar un objeto no copia nada, así que no es cuestión de tamaño. El coste es que depende de un tipo que no necesita: ni un test ni otra pantalla pueden usarlo sin un usuario completo.
+```

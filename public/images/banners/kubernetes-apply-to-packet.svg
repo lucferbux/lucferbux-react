@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="What really happens after kubectl apply">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#007789" />
+      <stop offset="55%" stop-color="#b0c4c7" />
+      <stop offset="100%" stop-color="#c98c31" />
+    </linearGradient>
+    <filter id="soften" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="28" />
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <g filter="url(#soften)">
+    <path d="M 1095.3 542.5 Q 1095.3 542.5 1083.7 595.5 Q 1072.1 648.4 1014.2 664.3 Q 956.3 680.3 898.5 646.8 Q 840.8 613.3 840.7 542.5 Q 840.7 471.7 900.7 448.2 Q 960.8 424.7 1009.5 439.4 Q 1058.2 454.1 1076.8 498.3 Z" fill="#007789" opacity="0.44" />
+    <path d="M 814.5 125.3 Q 814.5 125.3 771.1 246.7 Q 727.7 368.1 595.0 404.2 Q 462.2 440.4 349.7 354.4 Q 237.1 268.3 239.4 126.4 Q 241.6 -15.5 350.1 -110.6 Q 458.6 -205.7 598.4 -168.2 Q 738.3 -130.7 776.4 -2.7 Z" fill="#b0c4c7" opacity="0.59" />
+    <path d="M 1281.5 56.3 Q 1281.5 56.3 1269.4 167.5 Q 1257.3 278.6 1143.7 276.8 Q 1030.1 274.9 928.6 226.5 Q 827.1 178.1 797.3 41.9 Q 767.5 -94.2 893.7 -150.8 Q 1019.9 -207.4 1134.8 -181.9 Q 1249.7 -156.4 1265.6 -50.1 Z" fill="#c98c31" opacity="0.54" />
+    <path d="M 880.5 441.5 Q 880.5 441.5 872.0 509.0 Q 863.5 576.4 789.0 599.9 Q 714.5 623.3 685.0 556.6 Q 655.5 489.9 648.6 438.2 Q 641.7 386.5 686.5 359.9 Q 731.3 333.3 780.9 340.7 Q 830.5 348.0 855.5 394.8 Z" fill="#007789" opacity="0.58" />
+    <path d="M 189.4 394.9 Q 189.4 394.9 171.5 464.6 Q 153.6 534.3 75.0 565.1 Q -3.5 595.9 -70.6 538.8 Q -137.8 481.7 -109.0 408.8 Q -80.1 335.9 -36.7 287.1 Q 6.7 238.3 80.0 247.0 Q 153.4 255.7 171.4 325.3 Z" fill="#b0c4c7" opacity="0.44" />
+    <path d="M 785.3 102.7 Q 785.3 102.7 751.7 157.3 Q 718.1 211.9 660.2 220.3 Q 602.3 228.6 521.7 211.4 Q 441.2 194.1 444.5 104.3 Q 447.7 14.4 521.5 -19.6 Q 595.3 -53.6 659.5 -33.5 Q 723.6 -13.4 754.5 44.6 Z" fill="#c98c31" opacity="0.38" />
+    <path d="M 1322.0 506.0 Q 1322.0 506.0 1298.0 591.8 Q 1274.1 677.7 1177.3 715.7 Q 1080.5 753.7 1008.3 678.3 Q 936.0 602.8 903.7 490.4 Q 871.5 378.1 974.4 311.2 Q 1077.4 244.3 1203.2 254.8 Q 1329.0 265.3 1325.5 385.6 Z" fill="#007789" opacity="0.30" />
+  </g>
+  <rect width="1200" height="630" fill="#000000" opacity="0.20" />
+
+  <text x="80" y="222.28" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="600" letter-spacing="3" fill="#ffffff" opacity="0.85">KUBERNETES</text>
+  <text x="80" y="287" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="68" font-weight="700" fill="#ffffff">What really happens after</text>
+    <text x="80" y="367" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="68" font-weight="700" fill="#ffffff">kubectl apply</text>
+  <text x="80" y="566" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#ffffff" opacity="0.85">lucferbux.dev</text>
+</svg>

@@ -79,19 +79,15 @@ I use it when I can write the stages down before I start and check each one with
 
 In a handoff, one agent decides another one is better placed and gives it **control**. It doesn't call it like a function. The receiving agent takes over the conversation and talks to the user directly. This is the triage pattern from customer support: a front-desk agent routes you to billing or refunds, and billing answers you.
 
-```mermaid title="A handoff"
-sequenceDiagram
-  autonumber
-  actor U as User
-  participant T as Triage agent
-  participant B as Billing agent
-  U->>T: "I was charged twice"
-  T->>T: Decides this is billing
-  T->>B: transfer_to_billing_agent (history included)
-  Note over T,B: Control moves. Triage is out of the loop.
-  B->>U: "I can see two charges on the 3rd..."
-  U->>B: "Refund the second one"
-  B->>U: Done
+```play title="A handoff, and what nobody owns afterwards"
+nodes: User
+nodes: Triage agent | Billing agent | Tech agent
+User -> Triage agent (charged twice) [Triage agent = in control]: The conversation starts at the front desk, as always.
+Triage agent -> Billing agent (handoff) [Triage agent = out; Billing agent = in control]: Triage calls `transfer_to_billing_agent`. The whole history travels, and so does the control.
+Billing agent -> User (2 charges found): Billing answers the user directly. Triage doesn't see this reply: it has no more turns.
+User -> Billing agent (can't log in) [Billing agent = not its job]: The user now brings up something else. It reaches whoever holds the control, not whoever knows.
+Billing agent -> Tech agent (handoff) [Billing agent = out; Tech agent = in control]: This only works if somebody gave billing this handoff. In the listing below only triage has any, so billing would be stuck.
+Tech agent -> User (password reset) [Tech agent = done]: The login is fixed. Did the refund go through? No agent had the job of asking.
 ```
 
 In the OpenAI Agents SDK a handoff is exposed to the model as a tool, so `Billing agent` becomes a tool called `transfer_to_billing_agent` ([docs](https://openai.github.io/openai-agents-python/handoffs/)):
@@ -127,16 +123,16 @@ Handoffs keep the context shared, since the history travels with the transfer, a
 
 A lead agent breaks the task down at runtime, delegates pieces to workers, and synthesises what they bring back. Unlike a handoff, the lead **keeps control**. Workers are function calls with their own context window that return a summary. Anthropic recommends it for tasks where "you can't predict the subtasks needed", and it's the shape of their research system.
 
-```mermaid title="Orchestrator–worker"
-flowchart TB
-  U(["Task"]) --> L["Lead agent<br/>plans and delegates"]
-  L -- "brief 1" --> W1["Worker: read code"]
-  L -- "brief 2" --> W2["Worker: run tests"]
-  L -- "brief 3" --> W3["Worker: review"]
-  W1 -- "summary" --> L
-  W2 -- "summary" --> L
-  W3 -- "summary" --> L
-  L --> R(["Synthesised answer"])
+```play title="Orchestrator–worker: the lead keeps the control and the small window (example figures)"
+nodes: User | Lead agent
+nodes: Code reader | Profiler
+User -> Lead agent (task) [Lead agent = 5k tokens]: Find out why `/api/orders` is slow. The lead doesn't know yet which pieces the job has.
+Lead agent -> Code reader, Profiler (two briefs) [Code reader = only its brief; Profiler = only its brief]: It decides on two jobs and writes two briefs. What a brief doesn't say, that worker doesn't know.
+Code reader [Code reader = 40 files, 80k]: It fills its own window with forty files. None of them reaches the lead.
+Profiler -> Lead agent (p95 and frames) [Profiler = done; Lead agent = 6k tokens]: The profiler finishes first. The lead still has to wait: in parallel, you pay the time of the slowest.
+Code reader -> Lead agent (12 lines) [Code reader = done; Lead agent = 7k tokens]: Forty files come back as twelve lines. That is the saving, and also where detail is lost.
+Lead agent [Lead agent = comparing]: The profiler blames a query and the reader blames a loop. Only the lead has both reports, so only the lead can see that the loop runs the query.
+Lead agent -> User (one answer) [Lead agent = done]: One answer, from the one that held the control from start to finish.
 ```
 
 The worker's isolated context is the point. A worker can read forty files and return twelve lines, and the lead's context stays clean. Anthropic describes sub-agents as filters for exactly this reason. The [Claude Agent SDK](https://code.claude.com/docs/en/agent-sdk/subagents) makes this the default way to define workers. The lead delegates through the `Agent` tool, and each worker gets its own prompt, tool list and model:
@@ -147,8 +143,8 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 for await (const message of query({
   prompt: "Find why /api/orders is slow and propose a fix. Delegate the digging.",
   options: {
-    // The lead can read and delegate; it can't edit anything itself.
-    allowedTools: ["Read", "Grep", "Glob", "Agent"],
+    // Approved for the lead and its workers: read, delegate, run one benchmark. No edits.
+    allowedTools: ["Read", "Grep", "Glob", "Agent", "Bash(npm run bench:orders)"],
     agents: {
       "code-reader": {
         description: "Reads code paths and reports where time could be spent.",
@@ -255,6 +251,8 @@ def refine(task: str, max_rounds: int = 3) -> str:
         verdict: Verdict = evaluate(task, draft)   # separate context, rubric-driven
         if verdict.passes:
             return draft
+        if round == max_rounds - 1:
+            break                                  # don't write a draft nobody will judge
         if round > 0 and verdict.score <= last_score:
             break                                  # not improving: stop paying
         last_score = verdict.score
@@ -334,6 +332,26 @@ The honest version: most coding tasks don't parallelise well. Anthropic says so 
 > If a task is sequential (each step depends on the one before), adding agents makes it worse, not just more expensive. Split work by *independence*, never by job title. A "designer agent", a "coder agent" and a "tester agent" passing one feature around is a pipeline of lossy handoffs.
 
 I also don't reach for multi-agent setups for low-value tasks. At 15× the tokens, the task has to be worth it. And I don't use them where I can't verify the output. More agents produce more output, and output nobody checks is just a faster way to be wrong.
+
+```quiz
+A migration has to go file by file, and each file depends on what the previous one exported. Which shape fits?
+- Fan-out, one agent for each file
++ One agent, or a pipeline with gates
+- A supervisor with a worker per folder
+> The work is sequential. Splitting it adds handovers without removing any waiting, and the workers would assume different exports.
+
+Two workers come back with the same finding, and a third area is untouched. Where do you look first?
+- At the workers' model: a better one would not overlap
+- At the concurrency cap: more workers would cover it
++ At the briefs the lead wrote
+> A worker knows its brief and nothing else, not even that the other one exists. If the briefs don't split the ground, the workers can't.
+
+Fifty agents audit fifty files and you paste the fifty reports together. What is missing?
++ Something that checks the findings
+- A chat so that the agents can agree
+- A lead agent to write the fifty briefs
+> Nothing in the map step checks anything, and that is where errors amplify. The split can be plain code; the verification at the end is what can't be skipped.
+```
 
 ## Further reading
 

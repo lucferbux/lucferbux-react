@@ -211,6 +211,21 @@ def run_trial(task: dict) -> dict:
                 "check_output": (check.stdout + check.stderr)[-4000:]}
 ```
 
+This is what one trial of the second task looks like, with an agent that believes it has finished:
+
+```play title="One trial, where the transcript and the outcome disagree"
+nodes: Eval harness | Agent
+nodes: Fixture copy | Grader | Results
+Eval harness -> Fixture copy (copy, commit) [Fixture copy = clean]: The trial starts from a fresh copy with one commit, so any change can be seen with `git diff`.
+Eval harness -> Agent (the prompt) [Agent = working]: "Add a reading-time label to posts." The agent is not told what the check is.
+Agent -> Fixture copy (edits) [Fixture copy = 3 files changed]: It writes the label, adds a test and installs a package to count words.
+Agent -> Eval harness (transcript) [Agent = says it is done]: The transcript ends well: label added, tests passing. If you graded that, this would be a pass.
+Eval harness -> Grader (check) [Grader = exit code 1]: The check looks at the files. `package.json` has changed, and this task exists because that must not happen.
+Grader -> Results (fail) [Results = 0 of 1]: The fail is stored next to its transcript, which shows the turn where it decided to install.
+Eval harness -> Fixture copy (new copy) [Fixture copy = clean; Agent =; Grader =]: Everything is thrown away. If the package stayed installed, the next trial would start with help.
+Eval harness -> Results (4 more trials) [Results = 3 of 5]: Three of five pass. From those numbers the harness gives `pass@3` = 1.00 and `pass^3` = 0.10: fine with a person choosing, not fine alone.
+```
+
 The `git` lines make the fixture a repository, so a check like `git diff --quiet HEAD -- package.json` can assert that the agent *didn't* touch something. The metrics are the unbiased estimators from the Codex and τ-bench papers, computed from `n` trials with `c` successes:
 
 ```python title="evals/harness.py (continued)"
@@ -272,7 +287,8 @@ jobs:
         with: { python-version: "3.12" }
       - run: python evals/harness.py evals/tasks/regression.jsonl 3 3 0.9
         env:
-          AGENT_CMD: ./agent/bin/run --headless
+          # Absolute: each trial runs in its own temporary directory.
+          AGENT_CMD: ${{ github.workspace }}/agent/bin/run --headless
           AGENT_API_KEY: ${{ secrets.EVAL_API_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -307,6 +323,26 @@ Being honest about this: evals measure what you thought to test. A suite built f
 They also cost something real. Every end-to-end trial is tokens and minutes, judges need human calibration that someone has to do, and an eval set rots — fixtures drift from the real codebase, and tasks that made sense six months ago test behaviour nobody needs. I treat the suite like any test suite: delete tasks that no longer earn their run time.
 
 And small sets have wide error bars. Twenty tasks are enough to catch a change that breaks things badly, and not enough to distinguish two decent prompts. When the difference you're trying to measure is smaller than the noise, the honest answer is "I can't tell", and the right move is more tasks or more trials — not a confident decimal.
+
+```quiz
+Your new prompt takes the suite from 68% to 73% on 50 tasks, one trial each. What do you say?
+- It is five points better: ship it
++ I can't tell yet
+- The prompt does nothing: go back to the old one
+> With 50 tasks the margin is about ±13 points, so five fit inside the noise. That doesn't prove there is no effect: run more trials and compare task by task.
+
+A bot will answer customers with nobody reviewing it. Which number do you ask for?
+- `pass@k`, because it gives the bot several chances
+- The pass rate on SWE-bench, because it is public
++ `pass^k`, on your own tasks
+> Every customer gets one attempt, so what matters is that all of them go well. `pass@k` is for when somebody picks the good one.
+
+A task fails in all of its 20 trials. What do you do first?
++ Read a transcript and test the grader
+- Change the prompt until it starts passing
+- Delete the task, because it gives no information
+> Zero out of twenty is more often a broken task or grader than an agent that can't. Check that a reference solution passes before you blame the agent.
+```
 
 ## Further reading
 

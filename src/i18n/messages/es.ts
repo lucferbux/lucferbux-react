@@ -121,6 +121,19 @@ const es = {
     copiedCode: "Copiado",
     copyCodeLabel: "Copiar código",
     diagram: "Diagrama",
+    sim: "Pruébalo",
+    player: {
+      previous: "Paso anterior",
+      next: "Paso siguiente",
+      play: "Reproducir",
+      pause: "Pausa",
+      replay: "Ver otra vez",
+    },
+    quiz: {
+      title: "Ponte a prueba",
+      right: "Correcto.",
+      wrong: "No del todo.",
+    },
     anchor: "Enlace a esta sección",
     callout: {
       note: "Nota",

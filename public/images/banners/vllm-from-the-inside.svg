@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="vLLM from the inside: a scheduler with a GPU attached">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c98c31" />
+      <stop offset="55%" stop-color="#eabe7d" />
+      <stop offset="100%" stop-color="#007789" />
+    </linearGradient>
+    <filter id="soften" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="28" />
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <g filter="url(#soften)">
+    <path d="M 894.6 90.8 Q 894.6 90.8 881.0 195.1 Q 867.5 299.3 756.2 318.2 Q 645.0 337.0 565.4 265.8 Q 485.9 194.5 444.8 71.1 Q 403.7 -52.4 528.5 -86.0 Q 653.2 -119.5 770.8 -131.8 Q 888.5 -144.0 891.5 -26.6 Z" fill="#c98c31" opacity="0.51" />
+    <path d="M 684.2 309.5 Q 684.2 309.5 676.2 384.4 Q 668.2 459.3 586.2 481.7 Q 504.3 504.1 452.5 442.5 Q 400.7 380.8 414.8 316.3 Q 429.0 251.9 468.2 190.0 Q 507.3 128.2 566.4 170.6 Q 625.6 213.1 654.9 261.3 Z" fill="#eabe7d" opacity="0.48" />
+    <path d="M 657.3 408.2 Q 657.3 408.2 650.2 508.9 Q 643.1 609.5 536.7 622.9 Q 430.4 636.4 357.7 569.8 Q 285.0 503.3 266.6 399.3 Q 248.3 295.4 341.7 248.1 Q 435.2 200.7 539.8 203.0 Q 644.4 205.2 650.8 306.7 Z" fill="#007789" opacity="0.43" />
+    <path d="M 548.4 420.6 Q 548.4 420.6 481.1 515.1 Q 413.9 609.6 298.6 689.8 Q 183.4 770.0 103.3 653.1 Q 23.2 536.1 -30.1 394.9 Q -83.5 253.7 55.4 186.5 Q 194.4 119.3 323.8 150.7 Q 453.3 182.2 500.8 301.4 Z" fill="#c98c31" opacity="0.59" />
+    <path d="M 675.4 244.6 Q 675.4 244.6 650.7 308.8 Q 626.1 373.1 560.2 373.3 Q 494.2 373.4 421.3 351.2 Q 348.4 328.9 367.2 253.6 Q 385.9 178.2 430.3 104.1 Q 474.6 30.0 551.1 72.1 Q 627.5 114.3 651.4 179.4 Z" fill="#eabe7d" opacity="0.38" />
+    <path d="M 368.4 225.7 Q 368.4 225.7 345.4 324.1 Q 322.4 422.6 218.5 435.2 Q 114.7 447.9 69.1 371.0 Q 23.5 294.0 -24.9 202.4 Q -73.2 110.8 23.2 68.1 Q 119.7 25.4 221.2 26.9 Q 322.7 28.4 345.5 127.1 Z" fill="#007789" opacity="0.31" />
+    <path d="M 1214.2 152.5 Q 1214.2 152.5 1196.5 219.6 Q 1178.8 286.8 1106.9 299.7 Q 1035.1 312.7 1001.2 257.7 Q 967.3 202.8 959.7 148.8 Q 952.0 94.9 995.9 53.9 Q 1039.8 12.9 1115.4 7.8 Q 1191.1 2.8 1202.6 77.7 Z" fill="#c98c31" opacity="0.36" />
+  </g>
+  <rect width="1200" height="630" fill="#000000" opacity="0.20" />
+
+  <text x="80" y="237.67999999999998" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="600" letter-spacing="3" fill="#ffffff" opacity="0.85">AI</text>
+  <text x="80" y="293" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">vLLM from the inside: a</text>
+    <text x="80" y="361" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">scheduler with a GPU attached</text>
+  <text x="80" y="566" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#ffffff" opacity="0.85">lucferbux.dev</text>
+</svg>

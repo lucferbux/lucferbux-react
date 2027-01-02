@@ -59,6 +59,18 @@ flowchart TB
 > you when one file's checkboxes differ from the rest. The rule had to live in
 > people's heads, because the tool would not enforce it.
 
+```play title="One file, one checkbox, two brands"
+nodes: Developer | Shared source
+nodes: Target A | Target B
+Shared source -> Target A, Target B (compile) [Target A = builds; Target B = builds]: The normal state: every source file belongs to every target, so the two brands build the same code.
+Developer -> Shared source (new class) [Shared source = class only in A]: Somebody adds a class to fix something in brand A and ticks only that target. Xcode says nothing.
+Shared source -> Target A (compile) [Target A = builds]: They try it with brand A, which is the one they have open. It works, and it goes in.
+Developer -> Shared source (uses the class) [Shared source = shared code needs it]: Days later, a file that all the brands share starts to use that class.
+Shared source -> Target B (compile) [Target B = undefined symbol]: B finds the header, so each file compiles. It is the linker that fails, and its message does not mention any checkbox.
+Developer -> Shared source (tick every target) [Shared source = class in all targets]: The repair takes a second, once you know where to look.
+Shared source -> Target A, Target B (compile) [Target B = builds]: Back to one application with twenty brands. That is why the rule had no exceptions.
+```
+
 **A convention for identifiers.** The bundle identifier was derived from the
 reseller's domain, reversed:
 

@@ -150,3 +150,32 @@ test("switching language keeps the page and changes the document", async ({
   await expect(page).toHaveURL(/\/es\/news$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
 });
+
+/**
+ * Every kind of interactive block, in the real build and under the real CSP:
+ * the simulators are separate chunks and they set inline styles from React.
+ */
+test("the interactive blocks of an article work", async ({ page }) => {
+  const problems = collectProblems(page);
+  await preparePage(page);
+  await page.goto("/en/blog/vllm-from-the-inside");
+  await settle(page, ".ix-quiz-options");
+
+  const next = page.getByRole("button", { name: "Next step" }).first();
+  await next.click();
+  await expect(page.getByText("The prompt is cut into blocks")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Whether the GPU is at 100%" })
+    .click();
+  await expect(page.getByText("Not quite.").first()).toBeVisible();
+
+  // The larger model does not fit on the card that is chosen at the start.
+  await page.getByText("Llama 3.1 70B", { exact: true }).click();
+  await expect(
+    page.getByText("Requests at once", { exact: true }).first()
+  ).toBeVisible();
+
+  expect(problems).toEqual([]);
+  expect(await accessibilityProblems(page)).toEqual([]);
+});

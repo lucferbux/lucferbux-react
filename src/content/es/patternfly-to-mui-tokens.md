@@ -139,12 +139,16 @@ fichero generado no coincide con su origen. Sin eso, alguien edita el derivado
 —con toda la buena intención, para arreglar algo un viernes— y el sistema deja
 de tener un origen único sin que nadie se entere hasta meses después.
 
-```mermaid title="The check that keeps one source"
-flowchart TB
-  E["Someone edits the MUI theme"] --> CI["CI regenerates it from the tokens"]
-  CI --> D{"Same as<br/>committed?"}
-  D -- "yes" --> OK(["Pass"])
-  D -- "no" --> F(["Fail: edit the tokens instead"])
+```play title="Un cambio en el origen y un atajo un viernes"
+nodes: Developer | CI
+nodes: Tokens | Generator | MUI theme
+Developer -> Tokens (new blue) [Tokens = new blue; MUI theme = old blue]: El camino bueno: el color se cambia en el fichero de tokens, el único que editan las personas.
+Generator -> MUI theme (write) [MUI theme = new blue]: El script lee los tokens y vuelve a escribir el tema. Los dos ficheros van en el mismo commit.
+CI -> Generator (regenerate) [CI = no diff, passes]: CI hace lo mismo y compara. Lo que sale es lo que había en el commit.
+Developer -> MUI theme (hand edit) [MUI theme = patched by hand; CI =]: Viernes: un color se ve mal y alguien lo arregla directamente en el tema. En pantalla queda perfecto.
+CI -> Generator (regenerate) [CI = diff, fails]: CI regenera desde los tokens y el parche desaparece. `git diff` no está vacío, así que el pipeline se para.
+Developer -> Tokens (same fix) [Tokens = fixed]: El mismo arreglo, ahora en el origen. Cuesta un minuto más.
+Generator -> MUI theme (write) [MUI theme = fixed; CI = no diff, passes]: El tema vuelve a ser derivado y CI se queda tranquilo. Quien lo regenere la próxima vez no perderá nada.
 ```
 
 En CI son dos líneas: regenerar y fallar si el árbol ha cambiado:
@@ -165,3 +169,23 @@ Que «un sistema de diseño» no es una librería de componentes. La librería e
 parte visible y reemplazable; el sistema son las decisiones, y esas caben en un
 JSON. Cuando tuvimos que cruzar una frontera entre dos productos, lo único que
 pudo cruzarla fue precisamente eso.
+
+```quiz
+En el producto con MUI, las tablas del módulo se ven demasiado apretadas. ¿Lo arregla un token de espaciado nuevo?
+- Sí: la densidad está hecha de espaciados
++ Por sí solo, no
+- Sí, si además mapeas cada componente a su equivalente
+> La densidad está repartida entre los paddings por defecto de cada componente. Un token cambia un valor, no cómo lo usan treinta componentes.
+
+Alguien corrige un color directamente en el tema generado. ¿Qué debería pararlo?
+- Un comentario al principio del fichero
+- La revisión de código
++ Un paso de CI que regenere y compare
+> En pantalla el cambio se ve bien, así que una persona lo deja pasar. Una comparación no se cansa un viernes.
+
+¿Por qué no usar tokens neutros y derivar los dos temas?
++ Habría que traducir cada versión del producto
+- MUI no acepta tokens neutros
+- Dos temas generados no se pueden comprobar en CI
+> Funciona, pero uno de los dos sistemas manda. Si el origen es su propio vocabulario, actualizar es copiar un fichero.
+```

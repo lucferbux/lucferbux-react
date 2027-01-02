@@ -96,15 +96,18 @@ decide el historial de commits.
 | **`feat: add the project selector`** | Menor | 1.2.4 → 1.3.0 |
 | **`feat!: change the createClient signature`** | Mayor | 1.3.0 → 2.0.0 |
 
-```mermaid title="From commit to npm, with nobody choosing a number"
-flowchart TB
-  C["git commit"] --> L{"commit-msg hook<br/>conventional format?"}
-  L -- "no" --> REJ(["Rejected locally"])
-  L -- "yes" --> M["Merge to main"]
-  M --> CI["CI: turbo build + test"]
-  CI --> SR["semantic-release<br/>reads commits since last tag"]
-  SR --> V["Next version<br/>patch · minor · major"]
-  V --> P[("npm publish<br/>git tag · changelog")]
+```play title="Del commit a npm, sin que nadie elija un número"
+nodes: Developer | commit-msg hook
+nodes: main | CI
+nodes: semantic-release | npm
+Developer -> commit-msg hook (various fixes) [commit-msg hook = rejected; npm = 1.2.4]: Alguien escribe «various fixes». El gancho no puede saber qué significa eso para quien usa el paquete, así que no hay commit.
+Developer -> commit-msg hook (feat) [commit-msg hook = accepted]: Segundo intento: `feat: add the project selector`. La versión se acaba de decidir, y la ha decidido quien sabe qué ha cambiado.
+Developer -> main (merge) [main = 1 new feat]: El cambio se mezcla. Nadie ha tocado un número de versión en ningún `package.json`.
+main -> CI (push) [CI = build + test]: CI construye y prueba. Los paquetes cuyas entradas no han cambiado salen de la caché.
+CI -> semantic-release (green) [CI = passed; semantic-release = last tag 1.2.4]: Solo si todo pasa, semantic-release busca la última etiqueta y lee los commits que hay desde entonces.
+semantic-release [semantic-release = next is 1.3.0]: Hay un `feat` y nada que rompa: menor. Manda el cambio más alto de todos.
+semantic-release -> npm (publish) [npm = 1.3.0; main = tag 1.3.0]: Publica, crea la etiqueta y escribe las notas de la versión. Desde esa etiqueta empezará la próxima ejecución.
+main -> semantic-release (docs) [semantic-release = nothing to release]: La siguiente mezcla es un `docs:`. El pipeline se ejecuta igual, y npm se queda como estaba.
 ```
 
 El efecto no es el que esperaba. Lo que pensaba que ganaba era tiempo; lo que
@@ -115,7 +118,7 @@ rompe es cuando lo estás escribiendo, que es cuando lo sabes.
 
 > [!IMPORTANT]
 > El coste es que el formato de los commits deja de ser estilo y pasa a ser
-> contrato. Hay que validarlo en el gancho de pre-commit, porque si no, el día que
+> contrato. Hay que validarlo en el gancho `commit-msg`, porque si no, el día que
 > alguien escriba «arreglos varios» no se publica nada y nadie entiende por qué.
 
 ## La migración a pnpm, y lo que enseñó
@@ -161,3 +164,23 @@ Que estas herramientas no te hacen ir más rápido: te quitan decisiones. Qué
 número de versión toca, en qué orden construir, si hace falta reconstruir. Son
 decisiones que no aportan nada y que, tomadas a mano cien veces, se toman mal
 alguna vez.
+
+```quiz
+Un build escribe `dist` y `types`, pero en `outputs` solo está `dist`. ¿Qué pasa cuando la caché acierta?
+- Turbo ve que faltan ficheros y vuelve a construir
++ Vuelve `dist`, pero `types` no
+- No se restaura nada
+> Turbo guarda lo que declaras y se fía de ti. En tu portátil `types` seguía ahí de antes, y por eso solo falla en CI.
+
+Alguien cambia el nombre de una función pública y hace el commit como `fix:`. ¿Qué se publica?
+- Una mayor, porque semantic-release compara el código
+- Nada, porque el gancho lo rechaza
++ Un parche que rompe a quien lo instale
+> Las herramientas leen el mensaje, no el código. El formato se puede comprobar; que sea verdad sigue dependiendo de ti.
+
+Al pasar a pnpm, `import "lodash"` falla en un paquete. ¿Qué haces?
++ Declararlo en el `package.json` de ese paquete
+- Pedirle a pnpm un `node_modules` plano
+- Importarlo desde el paquete que sí lo declara
+> pnpm ha encontrado un fallo que ya tenías. Aplanar el árbol lo vuelve a esconder hasta que falle en el ordenador de otro.
+```

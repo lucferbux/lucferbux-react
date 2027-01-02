@@ -74,20 +74,35 @@ el diccionario tenga en ese momento:
 @app.route("/projects/<int:project_id>")
 def get_project(project_id):
     project = db.get_project(project_id)
-    return {"id": project.id, "name": project.name}  # this dict is the contract
+    return jsonify({"id": project.id, "name": project.name})  # this dict is the contract
 ```
 
 En FastAPI la forma está declarada, se valida y se publica como OpenAPI en `/docs`:
 
-```python title="main.py — FastAPI" {1-3,6}
+```python title="main.py — FastAPI" {1-3,5}
 class Project(BaseModel):
     id: int
     name: str
 
-@app.get("/projects/{project_id}")
-async def get_project(project_id: int) -> Project:
+@app.get("/projects/{project_id}", response_model=Project)
+async def get_project(project_id: int):
     project = await db.get_project(project_id)
     return Project(id=project.id, name=project.name)
+```
+
+La parte de la asincronía se ve mejor con dos personas usando la misma API:
+
+```play title="Un proceso, un modelo lento, dos usuarios"
+nodes: User 1 | User 2
+nodes: API process | Slow model
+User 1 -> API process (POST /predict) [API process = Flask, sync]: Flask con un solo trabajador síncrono. El usuario 1 pide una predicción.
+API process -> Slow model (request) [API process = blocked; User 1 = waiting]: El proceso llama al modelo y se queda quieto hasta que responde. No está trabajando: está esperando.
+User 2 -> API process (GET /projects) [User 2 = waiting too]: El usuario 2 solo quiere una lista que tarda milisegundos. No hay nadie libre para servirla.
+Slow model -> API process (answer) [API process = Flask, sync; User 1 = answered; User 2 = answered late]: El modelo responde y la cola avanza. Con más trabajadores mejora, pero cada llamada lenta sigue ocupando uno entero.
+User 1 -> API process (POST /predict) [API process = FastAPI, async; User 1 = waiting; User 2 =]: Lo mismo, con un endpoint `async`.
+API process -> Slow model (await) [API process = free while it waits]: En el `await`, el proceso suelta esta petición y puede atender otra.
+User 2 -> API process (GET /projects) [User 2 = answered at once]: El usuario 2 recibe su lista en mitad de la predicción de otro.
+Slow model -> API process (answer) [User 1 = answered]: Funciona porque el modelo se ejecuta en otro sitio. Si se ejecutara dentro del proceso, lo bloquearía igual, y eso ya es trabajo para Celery.
 ```
 
 Y alrededor, lo que se nota más en el día a día: Poetry en vez de `requirements.txt`,

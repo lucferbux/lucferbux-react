@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Queues for GPUs: what Kueue and Slurm know that Kubernetes doesn&apos;t">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c98c31" />
+      <stop offset="55%" stop-color="#eabe7d" />
+      <stop offset="100%" stop-color="#007789" />
+    </linearGradient>
+    <filter id="soften" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="28" />
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <g filter="url(#soften)">
+    <path d="M 166.0 573.4 Q 166.0 573.4 167.4 649.6 Q 168.8 725.9 86.9 741.9 Q 5.1 757.9 -49.6 702.2 Q -104.4 646.4 -88.9 580.9 Q -73.5 515.3 -26.8 484.6 Q 19.9 453.8 76.1 460.3 Q 132.3 466.8 149.2 520.1 Z" fill="#c98c31" opacity="0.54" />
+    <path d="M 476.3 160.7 Q 476.3 160.7 465.3 313.7 Q 454.3 466.8 303.5 439.4 Q 152.7 412.1 9.1 369.4 Q -134.6 326.7 -103.8 175.5 Q -73.0 24.3 34.0 -59.2 Q 140.9 -142.7 265.5 -103.8 Q 390.0 -64.9 433.1 47.9 Z" fill="#eabe7d" opacity="0.33" />
+    <path d="M 1296.7 323.8 Q 1296.7 323.8 1186.0 413.3 Q 1075.3 502.9 963.4 591.2 Q 851.4 679.4 730.4 579.4 Q 609.4 479.4 645.3 341.1 Q 681.2 202.8 781.6 152.7 Q 882.1 102.7 1021.9 69.5 Q 1161.8 36.3 1229.3 180.1 Z" fill="#007789" opacity="0.53" />
+    <path d="M 1039.9 94.1 Q 1039.9 94.1 996.5 176.1 Q 953.1 258.1 865.6 273.1 Q 778.1 288.1 705.9 236.5 Q 633.7 185.0 655.2 104.5 Q 676.6 24.0 728.3 -33.6 Q 780.1 -91.1 848.5 -57.8 Q 916.9 -24.4 978.4 34.9 Z" fill="#c98c31" opacity="0.57" />
+    <path d="M 645.4 74.9 Q 645.4 74.9 610.9 190.2 Q 576.4 305.5 449.5 343.4 Q 322.6 381.4 247.3 281.3 Q 171.9 181.2 165.7 71.9 Q 159.4 -37.3 241.5 -132.1 Q 323.7 -226.9 434.1 -171.3 Q 544.5 -115.7 595.0 -20.4 Z" fill="#eabe7d" opacity="0.41" />
+    <path d="M 1383.3 0.7 Q 1383.3 0.7 1344.0 100.5 Q 1304.7 200.3 1191.1 249.6 Q 1077.4 298.9 971.2 217.3 Q 864.9 135.8 895.5 15.4 Q 926.1 -105.0 1001.1 -204.3 Q 1076.1 -303.5 1181.8 -240.5 Q 1287.6 -177.5 1335.4 -88.4 Z" fill="#007789" opacity="0.40" />
+    <path d="M 302.6 419.0 Q 302.6 419.0 284.3 486.4 Q 266.0 553.8 187.7 593.8 Q 109.4 633.9 38.1 572.6 Q -33.3 511.3 -23.5 423.7 Q -13.6 336.1 51.1 284.2 Q 115.9 232.4 203.4 242.6 Q 290.9 252.9 296.7 335.9 Z" fill="#c98c31" opacity="0.53" />
+  </g>
+  <rect width="1200" height="630" fill="#000000" opacity="0.20" />
+
+  <text x="80" y="203.46" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="600" letter-spacing="3" fill="#ffffff" opacity="0.85">KUBERNETES</text>
+  <text x="80" y="259" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">Queues for GPUs: what Kueue</text>
+    <text x="80" y="327" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">and Slurm know that Kubernetes</text>
+    <text x="80" y="395" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">doesn&apos;t</text>
+  <text x="80" y="566" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#ffffff" opacity="0.85">lucferbux.dev</text>
+</svg>

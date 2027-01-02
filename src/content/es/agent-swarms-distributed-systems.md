@@ -88,6 +88,17 @@ WHERE id = $1 AND lease_owner = $2 AND lease_version = $3;
 -- 0 rows updated => you lost the lease; discard your result.
 ```
 
+```play title="Un lease caduca con el trabajador todavía vivo"
+nodes: Worker A | Worker B
+nodes: Task queue
+Worker A -> Task queue (claim) [Task queue = leased, version 7; Worker A = holds version 7]: A se queda con la tarea durante 20 minutos. El número de versión sube con cada reserva.
+Worker A [Worker A = long test run]: Lanza una batería de tests que dura 25 minutos. Mientras tanto no tiene ningún progreso que contar, así que no renueva.
+Task queue [Task queue = lease expired]: Minuto 20. La cola no puede distinguir a un trabajador lento de uno muerto, y tampoco lo intenta.
+Worker B -> Task queue (claim) [Task queue = leased, version 8; Worker B = holds version 8]: B reserva la misma tarea. Ahora hay dos agentes trabajando en ella, y está permitido.
+Worker A -> Task queue (done, version 7) [Worker A = 0 rows, discards]: A termina y presenta una versión antigua. El `WHERE` no encuentra nada. Sin el token, A cerraría una tarea que es de B.
+Worker B -> Task queue (done, version 8) [Task queue = done; Worker B = finished]: Solo quien la tiene ahora puede cerrarla. Cuenta un único resultado, acaben en el orden que acaben.
+```
+
 [How to do distributed locking](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html), de Martin Kleppmann, es el texto clásico sobre por qué importa el token. Un agente que se queda parado en una llamada larga a una herramienta es la pausa del recolector de basura de ese artículo, solo que mucho más larga.
 
 ## Fallos parciales, reintentos y tareas idempotentes
@@ -129,8 +140,10 @@ async function withBackoff<T>(fn: () => Promise<T>, maxAttempts = 6): Promise<T>
       return await fn();
     } catch (err) {
       if (!isRetryable(err) || attempt === maxAttempts) throw err;
-      const base = retryAfterMs(err) ?? 1000 * 2 ** attempt;   // trust the server first
-      const delay = Math.min(base, 60_000) * (0.5 + Math.random()); // full jitter
+      const wait = retryAfterMs(err);
+      const delay = wait != null
+        ? wait + Math.random() * 1000                            // never earlier than asked
+        : Math.random() * Math.min(1000 * 2 ** attempt, 60_000); // full jitter
       await new Promise((r) => setTimeout(r, delay));
     }
   }
@@ -141,7 +154,7 @@ export const runAll = (tasks: Task[]) =>
   Promise.all(tasks.map((t) => limit(() => withBackoff(() => runAgent(t)))));
 ```
 
-Los *frameworks* convergen en los mismos mandos. El Claude Agent SDK limita los subagentes concurrentes, a 20 por defecto, y se niega a lanzar más por encima del límite. El runtime de workflows ejecuta hasta 16 agentes concurrentes por defecto y limita cada ejecución a 1.000 agentes en total ([documentación de subagentes](https://code.claude.com/docs/en/agent-sdk/subagents), [documentación de workflows](https://code.claude.com/docs/en/workflows.md)). Uses el runtime que uses, averigua estos números antes de necesitarlos.
+Los *frameworks* convergen en los mismos mandos. El Claude Agent SDK limita los subagentes concurrentes, a 64 por defecto en una máquina con más de 4 GB de memoria, y se niega a lanzar más por encima del límite. El runtime de workflows ejecuta hasta 16 agentes concurrentes por defecto y limita cada ejecución a 1.000 agentes en total ([documentación de subagentes](https://code.claude.com/docs/en/agent-sdk/subagents), [documentación de workflows](https://code.claude.com/docs/en/workflows.md)). Uses el runtime que uses, averigua estos números antes de necesitarlos.
 
 ## Estado compartido frente a paso de mensajes
 
@@ -247,6 +260,26 @@ Un último número para dar escala. Los 16 agentes de Carlini consumieron unos 2
 Un enjambre compensa cuando el trabajo es **ancho** (muchas piezas independientes), **comprobable** (existe un oráculo que no necesita a una persona) y **lo bastante grande** como para que el tiempo real importe más que los tokens. Un compilador con una batería de tests enorme encaja. Una migración grande con type-checker y tests encaja. Una funcionalidad que necesita un único diseño coherente no. Tampoco nada en lo que lo difícil sea decidir qué construir, porque ninguna cola arregla una especificación confusa ([/blog/spec-driven-ai-sdlc](/blog/spec-driven-ai-sdlc)). Y tampoco una base de código sin tests, porque sin oráculo un enjambre solo produce código sin verificar en paralelo.
 
 Incluso cuando encaja, los resultados publicados vienen con matices. Cursor advierte de que su migración de Solid a React sigue necesitando una revisión cuidadosa. Carlini es explícito sobre dónde se queda corto su compilador. El enjambre traslada el cuello de botella a la verificación y la revisión. Es el sitio correcto, pero sigue siendo un cuello de botella, y sigue siendo tuyo.
+
+```quiz
+Dos trabajadores terminan la misma tarea porque caducó un lease. ¿Es un fallo?
+- Sí: un lease bien hecho lo hace imposible
++ No, si solo se puede confirmar un resultado
+- Sí: el lease era corto; que dure un día
+> Los leases te dan al menos una vez. El fencing token decide qué resultado cuenta. Un lease de un día solo significaría esperar un día a un trabajador muerto.
+
+El trabajador A murió con la mitad de las ediciones hechas. B reintenta la tarea. ¿Desde dónde empieza?
+- En el worktree de A, para aprovechar lo hecho
+- En el worktree de A, después de que B lo revise
++ En un worktree nuevo desde el commit base
+> B no puede saber qué ediciones estaban terminadas y cuáles a medias. Si hay algo que merezca la pena guardar, debería ser un commit que pasó una comprobación.
+
+Cinco agentes con el mismo modelo y el mismo prompt coinciden en que el código es correcto. ¿Cuánto vale eso?
++ Más o menos un voto
+- Cinco votos independientes
+- Lo mismo que una batería de tests en verde
+> Comparten los mismos puntos ciegos, así que se equivocan a la vez. Un test que puede fallar vale más que cualquier número de opiniones.
+```
 
 ## Para seguir aprendiendo
 

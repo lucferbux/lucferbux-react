@@ -46,18 +46,15 @@ That bookkeeping is what lets two controllers touch the same object without
 fighting: each can only change what is theirs, and when one drops a field, the
 API removes it.
 
-```mermaid title="Each manager owns a set of fields, and only that set"
-flowchart LR
-  subgraph clients["Clients"]
-    A["Operator<br/>manager: dashboard"]
-    B["Another controller<br/>manager: scaler"]
-  end
-  subgraph obj["Deployment in the cluster"]
-    F1["spec.template...livenessProbe"]
-    F2["spec.replicas"]
-  end
-  A -- "owns" --> F1
-  B -- "owns" --> F2
+```play title="Two managers, one Deployment"
+nodes: Operator | API server | Scaler
+nodes: args | replicas | image
+Operator -> API server (apply) [args = --debug · dashboard; replicas = 2 · dashboard; image = v1 · dashboard]: The operator applies as `dashboard` and declares three fields. Nobody owned them, so now they are its own.
+Scaler -> API server (apply replicas 5) [API server = 409 conflict]: Another controller applies as `scaler` and wants five replicas. That field has an owner with a different value, so the API rejects the whole apply.
+Scaler -> API server (force) [API server = 200 OK; replicas = 5 · scaler]: With `force` it takes the field: the value changes, and so does the owner.
+Operator -> API server (apply replicas 2) [API server = 409 conflict]: The operator applies the same manifest as always. Now it is the one in conflict.
+Operator -> API server (no replicas) [API server = 200 OK; image = v2 · dashboard]: It stops declaring `replicas` and applies a new image. The field is no longer its own, so the five replicas stay.
+Operator -> API server (no args) [args = removed]: It also stops declaring `args`. That one is still its own, so the API removes it. To know that, the API only has the manager's name.
 ```
 
 The ownership rule is what matters for the rest of the story:
@@ -155,6 +152,20 @@ Three ways out, least to most aggressive:
    transfers the conflicting fields. That is what we ended up doing, and it
    works as long as you understand you are deliberately overriding what another
    client decided.
+
+```quiz
+Your controller applied `args` last week. Today's apply, from the same manager, leaves it out. What happens to the field?
+- It keeps last week's value, because nobody set another
++ The API removes it
+- The apply is rejected as a conflict
+> Leaving out a field you own means that you no longer want it. That is what makes an apply declarative.
+
+Same case, but the controller now applies under a new manager name. What happens to `args`?
+- The API removes it, as before
+- The API sees the same service account and passes the field to the new name
++ It stays, still recorded under the old name
+> The API tells managers apart by name. The new one never owned `args`, so leaving it out says nothing about it.
+```
 
 ## Why I like this bug
 

@@ -46,7 +46,7 @@ Una función `reducer` toma dos parámetros, el estado previo y la acción que v
 let reducer = (previousState, action) => newState
 ```
 
-Básicamente un reducer computará el nuevo estado de la aplicación basándose en el estado (y su tipo) que vamos a enviar. Lo más normal es que a medida que una *codebase* se vuelve más compleja, los `reducers` aumentarán en funcionalidad y complejidad, es por ello que la mejor estrategia a seguir es dividirlos en múltiples partes y luego combinarlos con la función `combineReducers`.
+Básicamente un reducer computará el nuevo estado de la aplicación basándose en el estado anterior y en la acción (y su tipo) que vamos a enviar. Lo más normal es que a medida que una *codebase* se vuelve más compleja, los `reducers` aumentarán en funcionalidad y complejidad, es por ello que la mejor estrategia a seguir es dividirlos en múltiples partes y luego combinarlos con la función `combineReducers`.
 
 ## Flujo
 
@@ -63,12 +63,12 @@ El flujo de la aplicación es relativamente sencillo conociendo los componentes,
 1. Lo primero tendremos que suscribirnos al `Store` y tener un mecanismo para reaccionar.
 2. Ahora en cualquier cambio de estado que queramos hacer, solo tenemos que llamar al método `store.dispatch()` con la `Action` que queramos realizar.
 3. Redux gestiona esta acción mediante el `Reducer`.
-4. Al estar suscritos al `Store`, nos devolverá el nuevo estado que podremos añadir a nuestra aplicación.
+4. Al estar suscritos al `Store`, nos avisará del cambio, y con `store.getState()` leeremos el nuevo estado para añadirlo a nuestra aplicación.
 
 > [!IMPORTANT]
 > El `reducer` nunca modifica `previousState`: devuelve un objeto nuevo. Si
-> mutas el estado y devuelves la misma referencia, para *Redux* no ha cambiado
-> nada y la interfaz no se vuelve a pintar.
+> mutas el estado y devuelves la misma referencia, para *React Redux* no ha
+> cambiado nada y el componente no se vuelve a pintar.
 
 Como veis, incorporar *Redux* en nuestra aplicación es relativamente sencillo una vez tenemos todos los conceptos claros. Ahora vamos a ver unos ejemplos prácticos para TypeScript y React.
 
@@ -182,20 +182,23 @@ store.subscribe(() => {
 });
 ```
 
+> [!WARNING]
+> Este ejemplo escribe en `innerHTML` lo que ha tecleado el usuario, y así se
+> cuela código en una página (XSS). Para aprender vale; en una aplicación de
+> verdad usa `textContent`, o React, que escapa el texto por ti.
+
 Este es el recorrido completo de un clic en *"Add"*:
 
-```mermaid title="One click on Add, end to end"
-sequenceDiagram
-  autonumber
-  participant B as Add button
-  participant S as Store
-  participant R as rootReducer
-  participant UI as renderReminders
-  B->>S: dispatch(addReminder(…))
-  S->>R: (state, action)
-  R-->>S: new state with the reminder appended
-  S->>UI: subscribe callback
-  Note over UI: getState(), rewrite the DOM
+```play title="Un clic en Add, de principio a fin"
+nodes: Add button | Store
+nodes: rootReducer | renderReminders
+Store [Store = 0 reminders]: La página acaba de cargar. El `Store` tiene el estado inicial y `renderReminders` está suscrito.
+Add button -> Store (dispatch) [Add button = ADD_REMINDER]: El clic crea una acción, un objeto que dice qué ha pasado, y se la manda al `Store`. El botón no toca el estado.
+Store -> rootReducer (state, action) [rootReducer = builds new state]: El `Store` llama al reducer con el estado que tenía y la acción.
+rootReducer -> Store (new state) [Store = 1 reminder; rootReducer =]: Vuelve un objeto nuevo, con el recordatorio al final. El anterior sigue intacto.
+Store -> renderReminders (notify) [renderReminders = something changed]: El `Store` avisa a quien esté suscrito. Sólo avisa: no le manda el estado.
+renderReminders -> Store (getState) [renderReminders = 1 reminder]: La función pide el estado actual y vuelve a pintar la lista.
+Add button -> Store (dispatch) [Store = 2 reminders; renderReminders = 2 reminders]: Otro clic, el mismo recorrido. Siempre en el mismo sentido, y por eso es fácil de seguir.
 ```
 
 https://codepen.io/lucferbux/pen/eYVWaKP
@@ -215,6 +218,11 @@ ReactDOM.render(
     <App />
   </Provider>, document.querySelector(".container"));
 ```
+
+> [!NOTE]
+> `ReactDOM.render` es la forma de montar la aplicación hasta React 17. Desde
+> React 18 se usa `createRoot(container).render(…)`, y React 19 eliminó la
+> antigua. El `Provider` va igual en las dos.
 
 Vamos a hablar primero de `useSelector`. Este hook permite devolver una parte del objeto `Store` a nuestro componente. El selector va a hacer una comprobación del estado anterior, y si no es el mismo, el componente accionará un renderizado. Este `hook` acepta un segundo parámetro que permite modificar la estrategia de comparación entre estados, en este caso usaremos `shallowEqual` para que no renderice el componente si en el cambio de estado los valores permanecen igual.
 
@@ -276,5 +284,25 @@ flowchart TB
 Con esto ya tendríamos configurado *Redux* en nuestro proyecto *React*. Como veis una vez dominamos los conceptos esenciales la implementación es relativamente sencilla. Abajo tenemos un codepen con el ejemplo mencionado antes.
 
 https://codepen.io/lucferbux/pen/XWZRQwZ
+
+```quiz
+Un reducer hace `state.reminders.push(nuevo)` y devuelve `state`. ¿Qué ves en la aplicación de React?
+- Un error de *Redux* al hacer `dispatch`
++ La lista sin el recordatorio nuevo
+- La lista bien, porque el dato está guardado
+> El dato está, pero el array es el mismo de antes. `useSelector` compara, no ve cambios y el componente no se vuelve a pintar.
+
+¿Dónde pones la llamada a la API que guarda el recordatorio?
+- En el reducer, justo antes de devolver el estado
+- En el selector que lee la lista
++ Fuera del reducer, y haces `dispatch` con el resultado
+> Un reducer es una función pura: con el mismo estado y la misma acción, siempre el mismo resultado. Una petición de red rompe eso.
+
+Un campo de texto que sólo usa un formulario. ¿Dónde guardas lo que se va escribiendo?
++ En un `useState` del formulario
+- En el `Store`, que es la única fuente de verdad
+- En los dos, sincronizados
+> El `Store` es para lo que comparten varios componentes. Es lo que hace este ejemplo: `title` y `description` son locales, y sólo llegan al `Store` al pulsar *Add*.
+```
 
 Saludos 👋

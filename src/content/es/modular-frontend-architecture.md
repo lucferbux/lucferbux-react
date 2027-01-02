@@ -14,7 +14,7 @@ Un monolito de frontend no falla por razones técnicas. Falla cuando ocho equipo
 
 Hay tres síntomas que aparecen juntos:
 
-- Un test en verde de un equipo bloquea el despliegue de otro que no tocó nada.
+- Un test en rojo de un equipo bloquea el despliegue de otro que no tocó nada.
 - La cadencia de release la marca el equipo más lento, no el producto.
 - Añadir una funcionalidad nueva requiere modificar código que no es tuyo.
 
@@ -47,7 +47,7 @@ flowchart TB
 **Qué es compartido.** Esto es lo que más problemas da. React, el router y el sistema de diseño tienen que ser *singletons*: dos copias de React en la misma página rompen los hooks, y dos routers compiten por la URL.
 
 ```js
-// Module Federation: una sola instancia, compartida
+// Module Federation: one instance, shared
 shared: {
   react: { singleton: true, requiredVersion: "^18.3.0" },
   "react-dom": { singleton: true, requiredVersion: "^18.3.0" },
@@ -105,7 +105,19 @@ Conviene ser honesto sobre el coste, porque no es pequeño.
 
 **El versionado se vuelve real.** En un monolito, un cambio incompatible se arregla en el mismo commit. Con módulos desplegados por separado, tienes dos versiones conviviendo en producción y necesitas un periodo de compatibilidad.
 
-**Hace falta contrato de tests.** Los tests unitarios de cada módulo no dicen nada sobre la integración. Hace falta una capa —tests de contrato, o un smoke end-to-end del contenedor con los módulos reales— que sí lo diga.
+**Hacen falta tests de contrato.** Los tests unitarios de cada módulo no dicen nada sobre la integración. Hace falta una capa —tests de contrato, o un smoke end-to-end del contenedor con los módulos reales— que sí lo diga.
+
+```play title="Un campo que cambia de nombre, con los dos módulos en producción"
+nodes: Team B CI
+nodes: Module B | Module A
+Module B -> Module A (project:selected) [Module B = v1; Module A = reads projectName]: B anuncia el proyecto elegido con un evento y A lee `detail.projectName`. Ese campo es un contrato, aunque nadie lo haya escrito.
+Team B CI [Team B CI = green]: El equipo B cambia el nombre del campo a `project`. Sus tests unitarios pasan, porque ninguno sabe que A está escuchando.
+Team B CI -> Module B (deploy) [Module B = v2, renamed]: B se despliega sin preguntar a nadie. Es justo para lo que se montó esta arquitectura.
+Module B -> Module A (project:selected) [Module A = gets undefined]: A se rompe sin haber cambiado ni una línea, y se rompe en producción.
+Team B CI -> Module B (deploy) [Module B = v3, sends both]: El arreglo es un periodo de compatibilidad: durante un tiempo el evento lleva el campo viejo y el nuevo.
+Module B -> Module A (project:selected) [Module A = works, on project]: A se recupera al momento, y su equipo pasa al campo nuevo cuando le venga bien. Solo entonces puede B quitar el viejo.
+Team B CI [Team B CI = red, contract test]: Con un test de contrato que diga qué lee A, el cambio de nombre se habría parado aquí, antes del primer despliegue.
+```
 
 ## El patrón que mejor ha funcionado
 
@@ -155,4 +167,24 @@ rules: {
     }],
   }],
 }
+```
+
+```quiz
+Dos equipos comparten el frontend y nadie bloquea a nadie. ¿Qué eliges?
+- Module Federation, para estar listos si llegan más equipos
++ Una sola aplicación con fronteras por carpeta y una regla de lint
+- Un paquete npm por equipo, compuestos en el build
+> El problema que resuelven los módulos todavía no existe. Si llega algún día, cortarás por esas fronteras.
+
+Un módulo necesita saber qué proyecto se ha elegido en otro. ¿De dónde lo lee?
+- Del store del otro módulo
+- De un store en la librería común
++ De la URL
+> Leer el store de otro módulo vuelve a atarlos. La URL es pública, se puede guardar en favoritos y sobrevive a una recarga.
+
+Cambias el nombre de un campo de un evento. Los tests unitarios de los dos módulos pasan. ¿Puedes desplegar?
++ No, ninguno de los dos prueba lo que viaja entre ellos
+- Sí, la integración continua está en verde
+- Sí, si los dos usan la misma versión de la librería
+> Cada uno comprueba su lado. Lo que se rompe está en medio, y ahí solo miran un test de contrato o un smoke con los módulos reales.
 ```

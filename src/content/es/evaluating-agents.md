@@ -211,6 +211,21 @@ def run_trial(task: dict) -> dict:
                 "check_output": (check.stdout + check.stderr)[-4000:]}
 ```
 
+Así es un intento de la segunda tarea, con un agente que cree que ha terminado:
+
+```play title="Un intento en el que el transcript y el resultado no coinciden"
+nodes: Eval harness | Agent
+nodes: Fixture copy | Grader | Results
+Eval harness -> Fixture copy (copy, commit) [Fixture copy = clean]: El intento parte de una copia limpia con un commit, de modo que cualquier cambio se ve con `git diff`.
+Eval harness -> Agent (the prompt) [Agent = working]: «Añade una etiqueta con el tiempo de lectura a los posts». Al agente no se le dice cuál es la comprobación.
+Agent -> Fixture copy (edits) [Fixture copy = 3 files changed]: Escribe la etiqueta, añade un test e instala un paquete para contar palabras.
+Agent -> Eval harness (transcript) [Agent = says it is done]: El transcript acaba bien: etiqueta añadida, tests en verde. Si puntuaras eso, sería un acierto.
+Eval harness -> Grader (check) [Grader = exit code 1]: La comprobación mira los ficheros. `package.json` ha cambiado, y esta tarea existe porque eso no debe pasar.
+Grader -> Results (fail) [Results = 0 of 1]: El fallo se guarda junto a su transcript, que enseña en qué turno decidió instalarlo.
+Eval harness -> Fixture copy (new copy) [Fixture copy = clean; Agent =; Grader =]: Se tira todo. Si el paquete se quedara instalado, el siguiente intento empezaría con ayuda.
+Eval harness -> Results (4 more trials) [Results = 3 of 5]: Pasan tres de cinco. Con esos números el harness da `pass@3` = 1,00 y `pass^3` = 0,10: sirve si una persona elige, no si va solo.
+```
+
 Las líneas de `git` convierten el fixture en un repositorio, de modo que una comprobación como `git diff --quiet HEAD -- package.json` puede asegurar que el agente *no* ha tocado algo. Las métricas son los estimadores insesgados de los artículos de Codex y τ-bench, calculados a partir de `n` intentos con `c` aciertos:
 
 ```python title="evals/harness.py (continued)"
@@ -272,7 +287,8 @@ jobs:
         with: { python-version: "3.12" }
       - run: python evals/harness.py evals/tasks/regression.jsonl 3 3 0.9
         env:
-          AGENT_CMD: ./agent/bin/run --headless
+          # Absolute: each trial runs in its own temporary directory.
+          AGENT_CMD: ${{ github.workspace }}/agent/bin/run --headless
           AGENT_API_KEY: ${{ secrets.EVAL_API_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -307,6 +323,26 @@ Conviene ser honesto con esto: las evals miden lo que se te ocurrió probar. Una
 Además tienen un coste real. Cada intento de extremo a extremo son tokens y minutos, los jueces necesitan una calibración humana que alguien tiene que hacer, y un conjunto de evals se pudre: los fixtures se alejan del código real, y tareas que tenían sentido hace seis meses prueban comportamientos que ya nadie necesita. Trato la suite como cualquier batería de tests: borro las tareas que ya no compensan su tiempo de ejecución.
 
 Y los conjuntos pequeños tienen barras de error anchas. Veinte tareas bastan para detectar un cambio que rompe las cosas de verdad, y no bastan para distinguir entre dos prompts decentes. Cuando la diferencia que intentas medir es menor que el ruido, la respuesta honesta es «no lo sé», y lo que toca es añadir más tareas o más intentos, no dar un decimal con mucha seguridad.
+
+```quiz
+Tu prompt nuevo lleva la suite del 68 % al 73 % en 50 tareas, con un intento por tarea. ¿Qué dices?
+- Es cinco puntos mejor: se publica
++ Todavía no lo sé
+- El prompt no hace nada: vuelvo al anterior
+> Con 50 tareas el margen es de unos ±13 puntos, así que cinco caben en el ruido. Tampoco demuestra que no haya efecto: haz más intentos y compara tarea a tarea.
+
+Un bot va a responder a clientes sin que nadie lo revise. ¿Qué número pides?
+- `pass@k`, porque le da varias oportunidades
+- La tasa de acierto en SWE-bench, porque es pública
++ `pass^k`, en tus propias tareas
+> Cada cliente recibe un solo intento, así que importa que salgan bien todos. `pass@k` es para cuando alguien elige el bueno.
+
+Una tarea falla en sus 20 intentos. ¿Qué haces primero?
++ Leer un transcript y probar el evaluador
+- Cambiar el prompt hasta que empiece a pasar
+- Borrar la tarea, porque no aporta información
+> Cero de veinte suele ser una tarea o un evaluador rotos más que un agente incapaz. Comprueba que una solución de referencia pasa antes de culpar al agente.
+```
 
 ## Para seguir aprendiendo
 

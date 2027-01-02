@@ -20,17 +20,18 @@ flowchart LR
 
 Not "a slow test". It's a test that exercises **more than one layer at once** without leaving the process: the HTTP route, validation, the controller and data access. What gets replaced is what lives outside the process — the external network, the clock, the filesystem.
 
-```mermaid title="One Supertest request"
-flowchart TB
-  ST["Supertest<br/>request(app).post(...)"]
-  subgraph proc["Inside the test process — all real"]
-    R["Router"] --> A["Auth middleware"]
-    A --> V["Validation"]
-    V --> C["Controller"]
-    C --> M[("mongodb-memory-server")]
-  end
-  ST --> R
-  C -. "replaced" .-> X["External APIs<br/>clock · filesystem"]
+```play title="Three Supertest requests through the real app"
+nodes: Supertest | Router
+nodes: Auth | Validation
+nodes: Controller | MongoDB
+Supertest -> Router (POST + token) [Supertest = waiting]: The test sends a real HTTP request. Everything below is your code, in the same process.
+Router -> Auth (request) [Auth = token valid]: The auth middleware runs because `app.js` registers it. A unit test of the controller never comes through here.
+Auth -> Validation (user) [Validation = has a title]: The body reaches the schema. It has a title, so it goes on.
+Validation -> Controller (body) [Controller = creating]: Only now does the controller start, with a user and a body that it can trust.
+Controller -> MongoDB (insert) [MongoDB = 1 project]: A real `mongod` stores it, with its real indexes.
+Controller -> Supertest (201) [Supertest = 201 and an id; Controller =]: One assertion on the status has checked five pieces and how they fit together.
+Supertest -> Router, Auth, Validation (no title) [Validation = rejects it; Supertest = 400]: Second test. The request stops at validation: the controller does not run and the database does not change.
+Supertest -> Router, Auth (no token) [Auth = no token; Validation =; Supertest = 401]: Third. It stops one step earlier. If Auth were registered after the route, this would be a 201.
 ```
 
 In an Express backend, that's Supertest.
@@ -63,7 +64,7 @@ describe("POST /api/projects", () => {
 });
 ```
 
-Supertest brings the server up in memory and makes a real request: through the real router, the real middleware and the real validation. No unit test of the controller would have caught that the auth middleware was registered *after* the route:
+Supertest starts the app on a temporary port, inside the test process, and makes a real request: through the real router, the real middleware and the real validation. No unit test of the controller would have caught that the auth middleware was registered *after* the route:
 
 ```diff title="src/app.js"
 - app.use("/api/projects", projectsRouter);
@@ -166,7 +167,7 @@ it("shows an error state when the API fails", async () => {
 Two details make the difference. `onUnhandledRequest: "error"` turns a request you didn't expect into a loud failure rather than a silent `undefined`. And `server.use` inside a test overrides a handler for that case only, which is how you exercise error paths without polluting the rest.
 
 > [!WARNING]
-> MSW intercepts HTTP. If your client uses a different transport — the Firestore SDK, for instance, speaks WebChannel — there is nothing to intercept, and you have to mock the module instead. Worth checking before building a whole layer of handlers that never fire.
+> MSW helps when you can describe the request and its answer. The Firestore SDK, for instance, speaks WebChannel in the browser, its own streaming protocol over HTTP, and gRPC in Node: no handler you would want to write can answer that, and you have to mock the module instead. Worth checking before building a whole layer of handlers that are no use.
 
 ## What to test here, and what not to
 
@@ -192,6 +193,26 @@ it("returns 404 for another user's project", async () => {
 ```
 
 What doesn't: permutations of pure logic. That's a unit test, it costs milliseconds, and it tells you exactly what broke.
+
+```quiz
+Two users sign up with the same email at the same time and both get in. Which test could have caught it?
+- One with the model mocked
++ One against a real `mongod`
+- A unit test of the email validation
+> What is missing is a unique index, and only a database can enforce one. The mock says yes to everything, and each email is valid on its own.
+
+You rename a field in the client's JSON parsing, with a typo. The tests use `vi.mock("api/client")`. What happens?
+- They fail in the component
+- They fail with an unhandled request
++ They pass
+> The mock replaces the client, so the broken line never runs. With MSW the client is real and the test fails.
+
+Every test passes alone, and two fail when the whole file runs. Where do you look first?
++ In what one test leaves for the next
+- In the timeouts
+- In the order of the middleware
+> Passing alone and failing together means shared state: rows that nobody deleted, or a handler override that nobody reset.
+```
 
 ## The sign that it's working
 

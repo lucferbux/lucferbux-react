@@ -90,25 +90,18 @@ Registration queda obsoleto.
 Para servidores stdio la respuesta es más sencilla: nada de OAuth, las credenciales se leen del
 entorno.
 
-```mermaid title="An MCP tool call under the 2026-07-28 revision"
-sequenceDiagram
-  autonumber
-  participant U as User
-  participant H as Host
-  participant M as Model
-  participant S as MCP server
-  H->>S: server/discover (optional)
-  S-->>H: versions, capabilities, identity
-  H->>S: tools/list
-  S-->>H: tool definitions (cacheable)
-  U->>H: Which fraud models are live?
-  H->>M: prompt + tool definitions
-  M-->>H: call registry_search_models
-  Note over H: The host may ask the user to approve
-  H->>S: tools/call with arguments and _meta
-  S-->>H: content, isError
-  H->>M: tool result
-  M-->>U: answer, via the host
+```play title="Una llamada a una herramienta MCP con la revisión 2026-07-28"
+nodes: User | Host | Model
+nodes: MCP server
+Host -> MCP server (tools/list) [Host = has the tool list; MCP server = remembers nothing]: No hay handshake. Cada petición lleva su versión de protocolo y sus capacidades, y la lista se puede guardar en caché.
+User -> Host (question): «¿Qué modelos de fraude están activos?». El servidor no va a ver nunca esta frase.
+Host -> Model (prompt + tools) [Model = choosing a tool]: El modelo recibe la pregunta y las definiciones: nombres, descripciones y esquemas. De la herramienta no sabe nada más.
+Model -> Host (call, limit 999) [Model = waiting; Host = may ask the user]: Propone `registry_search_models` con un límite demasiado alto. Es el host quien decide si la llamada sale.
+Host -> MCP server (tools/call) [MCP server = rejects the limit; Host = waiting]: Un nombre y unos argumentos: es todo lo que cruza. El esquema dice 25 como mucho.
+MCP server -> Host (isError) [MCP server = remembers nothing; Host = error as a result]: La respuesta es un resultado normal que explica el límite, no un error de protocolo.
+Host -> Model (the error) [Model = corrects itself]: Como el texto dice qué se permite, el modelo puede arreglar su propia llamada.
+Host -> MCP server (tools/call again) [MCP server = returns 2 models; Host = has the result]: Esta vez, límite 10. Para el servidor es una petición nueva, sin relación con la anterior.
+Host -> User (answer) [Model = done]: El modelo convierte las dos filas en una frase, y el host la enseña.
 ```
 
 Fíjate en lo que el servidor no ve nunca: el modelo, la conversación, los otros servidores.
@@ -197,19 +190,16 @@ _parsing_.
 `CancelTask` y `SubscribeToTask`, más configuraciones de notificaciones _push_ para tareas que
 duran lo bastante como para que mantener un stream abierto no tenga sentido.
 
-```mermaid title="An A2A task that needs more input"
-sequenceDiagram
-  autonumber
-  participant C as Client agent
-  participant R as Remote agent
-  C->>R: GET /.well-known/agent-card.json
-  R-->>C: skills, interfaces, auth
-  C->>R: SendMessage: review fraud-detector v3
-  R-->>C: Task WORKING
-  R-->>C: Task INPUT_REQUIRED: which evaluation set?
-  C->>R: SendMessage, same task: the March holdout set
-  R-->>C: status updates, streamed or pushed
-  R-->>C: Task COMPLETED with an artifact
+```play title="Una tarea A2A que se para a preguntar"
+nodes: Client agent | Remote agent
+nodes: Task
+Client agent -> Remote agent (GET agent card) [Remote agent = shows its skills]: La tarjeta dice qué sabe hacer y cómo autenticarse. No qué modelo usa, ni qué herramientas.
+Client agent -> Remote agent (SendMessage) [Task = SUBMITTED]: «Revisa fraud-detector v3». Pide un resultado, no una función. Nace una tarea con su propio id.
+Remote agent -> Task (starts) [Task = WORKING; Client agent = free meanwhile]: El cliente puede seguir un stream o esperar una notificación. Lo que no puede ver son los pasos de dentro.
+Remote agent -> Client agent (a question) [Task = INPUT_REQUIRED; Client agent = has to answer]: ¿Qué conjunto de evaluación? Una herramienta MCP habría necesitado ese argumento desde el principio. Aquí el trabajo se para y espera.
+Client agent -> Remote agent (same task id) [Task = WORKING; Client agent = free meanwhile]: «El de validación de marzo». El id es lo que hace que esto sea una respuesta y no un trabajo nuevo.
+Remote agent -> Task (artifact) [Task = COMPLETED]: La revisión va en un artefacto, no en un mensaje de chat.
+Task -> Client agent (the review) [Client agent = checks the result]: Una tarea completada no admite más mensajes. Si quieres seguir, es una tarea nueva con el mismo `contextId`.
 ```
 
 Con el _binding_ HTTP+JSON, el primer mensaje es tan sencillo como parece:
@@ -219,7 +209,7 @@ POST /a2a/json/message:send HTTP/1.1
 Host: reviewer.example.com
 Authorization: Bearer <token for reviewer.example.com>
 A2A-Version: 1.0
-Content-Type: application/json
+Content-Type: application/a2a+json
 
 {
   "message": {
@@ -304,7 +294,7 @@ hace los _joins_ él mismo.
 
 ```mermaid title="Endpoint-shaped versus task-shaped"
 flowchart TB
-  subgraph before["One tool per endpoint: four calls"]
+  subgraph before["One tool per endpoint: three calls"]
     direction LR
     Q1["Which version<br/>is deployed?"] --> T1["list models"] --> T2["list versions"] --> T3["list inference<br/>services"]
   end
@@ -535,6 +525,26 @@ quieres entre organizaciones y pura sobrecarga dentro de una.
 Y los dos se mueven. MCP ha cambiado de forma este año y ha marcado funcionalidades como
 obsoletas con un plazo de doce meses; A2A no llegó a la 1.0 hasta este año. Fija la versión de
 protocolo contra la que pruebas, y lee el _changelog_ antes de actualizar el SDK.
+
+```quiz
+Tu equipo tiene un agente que revisa licencias, y otro agente del mismo repositorio lo necesita. ¿Qué pruebas primero?
++ Una llamada a función, o una herramienta MCP
+- A2A, porque en los dos extremos hay agentes
+- A2A por dentro, y MCP cuando se publique
+> Lo que decide es de quién es el otro extremo, no de qué está hecho. El descubrimiento, los estados de tarea y otra autenticación compensan entre equipos o empresas.
+
+Tu servidor MCP tiene que recordar un carrito entre dos llamadas. ¿Cómo, en la revisión actual?
+- Con el id de sesión de las cabeceras
+- No puede: el protocolo ya no tiene estado
++ Devolver un id de carrito y aceptarlo como argumento
+> El protocolo no tiene estado, pero tu servidor sí puede tenerlo. El handle viaja a la vista, así que el modelo lo ve y lo puede pasar.
+
+Una búsqueda no encuentra nada. ¿Qué debería devolver la herramienta?
+- Una lista vacía, porque es la respuesta exacta
++ Que no hay coincidencias, y qué probar después
+- Un error de protocolo, para que el host reintente
+> Quien lo lee es un modelo que está decidiendo su siguiente paso. Una lista vacía no dice si el nombre está mal o si lo esconde el filtro.
+```
 
 ## Para seguir aprendiendo
 

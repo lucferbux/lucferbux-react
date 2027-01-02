@@ -25,7 +25,7 @@ defecto.
 ## Por qué pasa
 
 El contexto de React no se busca por nombre: se busca por **identidad de
-objeto**. `createContext()` devuelve un objeto, y `useContext(MiContexto)` sube
+objeto**. `createContext()` devuelve un objeto, y `useContext(MyContext)` sube
 por el árbol buscando un `Provider` cuyo contexto sea *ese objeto exacto*.
 
 ```tsx title="shared-ui/src/ProjectContext.tsx"
@@ -72,27 +72,28 @@ shared: {
 }
 ```
 
-Pero compartir correctamente **no siempre basta**. Si el remoto se carga antes
-de que el anfitrión haya inicializado el ámbito compartido, o si las versiones
-no satisfacen el rango declarado, la federación resuelve a la copia propia sin
-avisar en producción. El mismo código funciona en desarrollo y falla desplegado,
-que es la forma más molesta de fallar.
+Pero compartir bien en un lado **no siempre basta**. El remoto recurre a su
+propia copia, sin parar la página, si arranca antes de que el anfitrión haya
+inicializado el ámbito compartido, si en su propia configuración falta
+`singleton` y la versión queda fuera de rango, o si importa una subruta como
+`@scope/shared-ui/context`, que es una clave distinta de `@scope/shared-ui`. El
+mismo código funciona en desarrollo y falla desplegado, que es la forma más
+molesta de fallar.
 
-```mermaid title="How a correct singleton still ends up duplicated"
-sequenceDiagram
-  participant H as Host
-  participant S as Share scope
-  participant R as Remote
-  alt host initialises first
-    H->>S: register shared-ui 1.4.0
-    R->>S: request shared-ui ^1.2.0
-    S-->>R: host's copy, one context object
-  else remote loads first, or the range does not match
-    R->>S: request shared-ui ^2.0.0
-    S-->>R: nothing compatible
-    Note over R: falls back to its own bundled copy
-    R->>R: createContext() again
-  end
+Con `singleton` en los dos lados, que no coincidan las versiones no duplica
+nada: webpack usa la única copia que hay y deja un aviso en la consola.
+
+```play title="Cómo un paquete compartido acaba duplicado igualmente"
+nodes: Host | Share scope | Remote
+nodes: Provider | useContext
+Host -> Share scope (register) [Share scope = shared-ui]: El anfitrión arranca y registra `@scope/shared-ui` como singleton. Hasta aquí, todo bien.
+Host -> Provider (render) [Provider = object A]: Pinta el `Provider` con el proyecto elegido. El contexto que hay detrás es el objeto A.
+Remote -> Share scope (shared-ui/context) [Share scope = shared-ui, no subpath]: Llega el remoto e importa el contexto por su subruta. Esa clave no la ha compartido nadie.
+Remote [Remote = bundled copy]: Así que usa la copia de su propio bundle. Ese fichero vuelve a llamar a `createContext()` y sale el objeto B.
+useContext -> Provider (object B?) [useContext = undefined]: El componente busca hacia arriba un proveedor del objeto B. Hay uno justo encima, pero es del A. No hay error, solo `undefined`.
+Host -> Share scope (register) [Share scope = shared-ui + context; Remote =; useContext =]: El arreglo: los dos lados declaran también la subruta en `shared`, y el anfitrión la registra.
+Share scope -> Remote (host's copy) [Remote = object A]: El mismo import recibe ahora la copia del anfitrión. `createContext()` se ha ejecutado una sola vez.
+useContext -> Provider (object A?) [useContext = the project]: Mismo componente, mismo árbol. Lo que ha cambiado es la identidad de un objeto.
 ```
 
 ## La solución provisional, y por qué no basta
@@ -163,3 +164,23 @@ JavaScript, aunque sean idénticas byte a byte.
 Y que los fallos que devuelven un valor por defecto en vez de lanzar una
 excepción son los que más tiempo cuestan. Un error ruidoso te lleva al sitio; un
 `undefined` silencioso te lleva a buscar en el sitio equivocado durante dos días.
+
+```quiz
+En un remoto, `useContext` devuelve `undefined` aunque el `Provider` está claramente por encima. ¿Qué miras primero?
+- Si la API ha devuelto el proyecto
++ Si hay dos copias de la librería cargadas
+- Si el componente se pinta demasiado pronto
+> El valor por defecto significa que no se encontró ningún proveedor para ese objeto exacto. Los tiempos y los datos vienen después.
+
+Anfitrión y remoto comparten `@scope/shared-ui` como singleton. El remoto importa `@scope/shared-ui/context`. ¿Qué pasa?
++ Puede empaquetar su propia copia
+- Se comparte, porque es el mismo paquete
+- Falla el build
+> La federación compara el import con las claves de `shared`, y una subruta es otra clave. Hay que declararla aparte.
+
+El proyecto elegido está en `localStorage` y el usuario tiene dos pestañas con dos proyectos. ¿Qué pasa?
+- Cada pestaña conserva el suyo
+- El navegador bloquea la segunda escritura
++ El último que escribe gana en las dos
+> `localStorage` es de todo el origen. Un almacén colgado de la página vive y muere con su pestaña.
+```

@@ -40,21 +40,22 @@ flowchart TB
 ## Why SMS is a hostile channel
 
 An SMS is 140 bytes. With the 7-bit GSM alphabet that is 160 characters; the
-moment you type an "ñ" or an emoji it switches to UCS-2 and drops to 70. That is
-the first constraint and the silliest: your packet size depends on what you
-write.
+moment you type an "á" or an emoji it switches to UCS-2 and drops to 70 (the
+"ñ", oddly enough, does fit). That is the first constraint and the silliest:
+your packet size depends on what you write.
 
 | Encoding | Bits per character | Characters in 140 bytes | Triggered by |
 | --- | --- | --- | --- |
 | **GSM-7** | 7 | 160 | Plain Latin text |
-| **UCS-2** | 16 | 70 | A single "ñ", emoji or non-Latin character |
+| **UCS-2** | 16 | 70 | A single "á", emoji or non-Latin character |
 
 The other three are worse:
 
 - **No ordering.** Two messages sent back to back can arrive reversed. The
   network promises nothing about sequence.
 - **No guaranteed delivery.** An SMS can vanish with nobody telling you. The
-  carrier's delivery report says the network accepted it, not that it arrived.
+  confirmation you get by default says the network accepted it, not that it
+  arrived. The delivery report is optional, and not every carrier passes it on.
 - **No integrity, no privacy.** The message travels in the clear through
   equipment you do not control.
 
@@ -80,24 +81,18 @@ and retries them. This is where the constants matter far more than they do over
 IP: an aggressive retry does not congest a network, it drains the user's credit.
 The timeout is measured in tens of seconds, not milliseconds.
 
-```mermaid title="A lost segment and an overtaking one"
-sequenceDiagram
-  autonumber
-  participant S as Sender
-  participant N as SMS network
-  participant R as Receiver
-  S->>N: seq 0 / 3
-  S->>N: seq 1 / 3
-  S->>N: seq 2 / 3
-  N--xR: seq 1 lost, nobody is told
-  N->>R: seq 2 arrives first
-  N->>R: seq 0
-  R->>S: ACK 0, 2
-  Note over S: Timeout in tens of seconds,<br/>not milliseconds
-  S->>N: retransmit seq 1
-  N->>R: seq 1
-  R->>S: ACK 1
-  Note over R: 3 of 3 held, deliver upwards
+```play title="A lost segment and an overtaking one"
+nodes: Sender | SMS network | Receiver
+nodes: Application
+Sender -> SMS network (seq 0, 1, 2) [Sender = unconfirmed 0 1 2]: One message, three SMS. The sender keeps a copy of each until it is confirmed.
+SMS network [SMS network = seq 1 lost]: The network loses one of them. Nobody is told: not the sender, not the receiver.
+SMS network -> Receiver (seq 2) [Receiver = has 2]: The last one arrives first. The receiver puts it in its place by number and waits.
+SMS network -> Receiver (seq 0) [Receiver = has 0 2]: Two out of three. Nothing goes up to the application yet: half a message is no use to it.
+Receiver -> Sender (ACK 0, 2) [Sender = unconfirmed 1]: The receiver confirms what it holds, and that SMS is paid for as well.
+Sender [Sender = waiting for 1]: The sender waits tens of seconds. The segment may only be late, and sending it again costs money.
+Sender -> SMS network (seq 1 again) [SMS network = ; Sender = resent 1]: The time is up. It sends only the one that is missing, not all three.
+SMS network -> Receiver (seq 1) [Receiver = has 0 1 2]: Now there are no gaps, and the order of arrival no longer matters.
+Receiver -> Application (message) [Application = whole message; Sender = all confirmed]: The receiver confirms the last segment and delivers the message. The application never knew that it travelled by SMS.
 ```
 
 > [!WARNING]
@@ -156,7 +151,7 @@ The failures were never logic. They were representation:
 | **Java** | `byte` is signed | Sequence numbers above 127 became negative |
 | **JavaScript** | Bitwise operators work on signed 32-bit ints | Masks and shifts returned negative numbers |
 
-The fixes are one character each, which is exactly why they are easy to miss:
+The fixes are a few characters each, which is exactly why they are easy to miss:
 
 ```diff
   # Python: say the byte order, every time

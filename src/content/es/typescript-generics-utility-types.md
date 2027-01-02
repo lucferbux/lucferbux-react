@@ -80,11 +80,16 @@ get(user, "email"); // Error: "email" is not on the object
 
 `T[K]` es un *indexed access type*: el tipo de la propiedad `K` dentro de `T`. La función no devuelve «algo del objeto», devuelve exactamente el tipo de esa clave.
 
-```mermaid title="How get(user, 'name') resolves its return type"
-flowchart LR
-  T["T = { name: string;<br/>age: number }"] --> K["keyof T =<br/>&quot;name&quot; | &quot;age&quot;"]
-  K --> P["K = &quot;name&quot;<br/>(from the argument)"]
-  P --> R["T[K] = string"]
+```play title="Cómo lee el compilador dos llamadas a get"
+nodes: Call | Compiler
+nodes: T | K | Return type
+Call -> Compiler (get) [Call = user, "name"]: Escribes `get(user, "name")`. En la llamada no hay ninguna anotación de tipos.
+Compiler -> T (from user) [T = { name, age }]: El primer argumento fija `T`: un objeto con `name`, un string, y `age`, un número.
+T -> K (keyof T) [K = "name" or "age"]: `K extends keyof T` deja sólo dos valores posibles para `K`. El autocompletado sale de esta lista.
+Call -> K ("name") [K = "name"]: El segundo argumento elige uno. `K` es ahora esa clave exacta, no un string cualquiera.
+K -> Return type (lookup) [Return type = string]: `T[K]` busca esa clave en `T`. La llamada devuelve un `string`, y nadie lo ha escrito.
+Call -> Compiler (get) [Call = user, "email"; K =; Return type =]: Segunda llamada, mismo objeto, otra clave: `get(user, "email")`.
+Compiler -> Call (error) [K = not in keyof T; Call = does not compile]: `"email"` no está en la lista del paso 3, así que el error sale en la llamada, antes de ejecutar nada.
 ```
 
 ## Los utility types son genéricos escritos por otros
@@ -114,7 +119,7 @@ type UserPreview = Pick<User, "id" | "name">;
 // Everything but some — better for fields the client doesn't send
 type NewUser = Omit<User, "id" | "createdAt">;
 
-// A dictionary with constrained keys
+// A dictionary: any string key, always a User
 type UsersById = Record<string, User>;
 
 // Strip null and undefined
@@ -182,7 +187,7 @@ flowchart LR
   Q -- "no" --> N["never"]
 ```
 
-Así está definido `ReturnType`, que es probablemente el utility type más práctico que existe:
+Así funciona `ReturnType`, que es probablemente el utility type más práctico que existe (la librería estándar lo escribe con `any`, pero la idea es esta):
 
 ```ts
 type ReturnType<T extends (...args: never[]) => unknown> =
@@ -210,14 +215,34 @@ Tres criterios que uso al revisar código:
 **`as` no es una conversión, es una promesa.** `value as User` le dice al compilador que confíe en ti sin comprobar nada. Cuando el dato viene de fuera —de una API, de `localStorage`, de un formulario— lo que hace falta no es una aserción sino una validación en runtime; ahí es donde un `type guard` o un esquema tipo Zod hacen el trabajo de verdad.
 
 ```ts {1,3}
-const user = JSON.parse(raw) as User; // checks nothing at runtime
+const user = JSON.parse(raw) as UserPreview; // checks nothing at runtime
 
-function isUser(value: unknown): value is User {
+function isUserPreview(value: unknown): value is UserPreview {
   return (
     typeof value === "object" &&
     value !== null &&
     typeof (value as Record<string, unknown>).id === "string" &&
-    typeof (value as Record<string, unknown>).email === "string"
+    typeof (value as Record<string, unknown>).name === "string"
   );
 }
+```
+
+```quiz
+Mañana alguien añade `passwordHash` a `User`. ¿Qué tipo empieza a exponerlo sin que nadie lo toque?
+- `Pick<User, "id" | "name">`
++ `Omit<User, "id" | "createdAt">`
+- Ninguno: los dos quedan fijados al escribirlos
+> `Omit` coge todo menos lo que nombras, así que los campos nuevos entran solos. `Pick` sólo coge lo que nombras.
+
+`function parse<T>(raw: string): T { return JSON.parse(raw); }` ¿Qué te aporta aquí `T`?
++ Lo mismo que un `as`, pero escondido
+- Una comprobación de que el JSON tiene esa forma
+- Un tipo inferido a partir del string
+> `T` sólo aparece en el retorno, así que nada lo relaciona con el argumento. Quien llama elige un tipo y el compilador se lo cree.
+
+`K extends string` en lugar de `K extends keyof T` en `get`. ¿Qué pierdes?
+- Nada, las claves de un objeto son strings
+- Sólo el autocompletado
++ La relación entre la clave y el objeto
+> Si vale cualquier string, el compilador no puede saber que la clave existe, y `T[K]` deja de compilar.
 ```

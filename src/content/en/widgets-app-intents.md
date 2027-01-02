@@ -32,21 +32,17 @@ each with a date — renders the SwiftUI view for each entry ahead of time, and
 archives the result. When an entry's date arrives, the system swaps in the
 pre-rendered view. Your process can be long gone.
 
-```mermaid title="How WidgetKit asks for and renders a timeline"
-sequenceDiagram
-  autonumber
-  participant WK as WidgetKit
-  participant P as TimelineProvider<br/>(widget extension)
-  participant G as App Group container
-  participant V as SwiftUI view
-  WK->>P: timeline(for: configuration, in: context)
-  P->>G: read the last snapshot
-  P-->>WK: Timeline(entries, policy: .after(next :50))
-  loop for each entry
-    WK->>V: render entry, archive the result
-  end
-  Note over WK: entry dates arrive:<br/>the archived views are shown
-  Note over WK: the policy date arrives and<br/>budget allows: ask again
+```play title="One timeline of the codes widget"
+nodes: WidgetKit | Widget extension | App Group
+nodes: Home Screen
+WidgetKit -> Widget extension (timeline) [Widget extension = running; App Group = accounts, key]: WidgetKit starts your extension and asks for a timeline. It is your turn, and it will be short.
+Widget extension -> App Group (read) [Widget extension = knows 10 codes]: It reads the accounts from the shared container. A code depends only on the secret and the time, so it can work out the next ten.
+Widget extension -> WidgetKit (10 entries) [WidgetKit = 10 entries, atEnd]: It returns one entry per code, each with its date, and a policy: ask me again at the end.
+WidgetKit -> Widget extension (render) [WidgetKit = 10 archived views]: The ten views are drawn now and archived.
+Widget extension [Widget extension = not running]: The system can end your process. Nothing you wrote is running any more.
+WidgetKit -> Home Screen (entry 1) [Home Screen = code 1]: The first date arrives and the system shows the first view.
+WidgetKit -> Home Screen (entry 2) [Home Screen = code 2]: Thirty seconds later it swaps in the second. Your code did not take part.
+WidgetKit -> Widget extension (timeline) [WidgetKit = asks again; Widget extension = running; Home Screen = code 10]: The entries run out and it asks again, if the budget allows. Until it does, the last code stays on screen.
 ```
 
 Everything else follows from that model. You cannot run a timer, you cannot
@@ -335,22 +331,16 @@ The control's intent declares `isDiscoverable = false`, so it does not show up
 as a separate action in Shortcuts, and `authenticationPolicy =
 .requiresAuthentication`, so it never hands out a code on a locked device:
 
-```mermaid title="From the Action button to the clipboard"
-sequenceDiagram
-  autonumber
-  actor U as User
-  participant S as System
-  participant X as Widget extension
-  participant G as App Group
-  participant P as Pasteboard
-  U->>S: press the Action button
-  Note over S: device locked? unlock first
-  S->>X: CopyControlCodeIntent.perform()
-  Note over X: app lock on? Face ID / passcode
-  X->>G: load accounts, decrypt the chosen one
-  X->>P: prefix + code, local-only, expiring
-  X-->>S: .result()
-  S->>X: reload the control's value
+```play title="From the Action button to the clipboard"
+nodes: User | System | Widget extension
+nodes: App Group | Pasteboard
+User -> System (Action button) [System = device locked; App Group = sealed accounts; Pasteboard = empty]: The phone is in your hand, still locked.
+System -> User (unlock) [System = device unlocked]: The intent declares `.requiresAuthentication`, so the system asks you to unlock before it runs anything.
+System -> Widget extension (perform) [Widget extension = app lock is on]: Now the intent runs. This user also turned on the app's own lock, and no static policy can know that.
+Widget extension -> User (Face ID) [Widget extension = authenticated]: `requireIfLocked()` asks for Face ID or the passcode. With the app lock off, it returns at once.
+Widget extension -> App Group (read) [Widget extension = has the code]: Only now is a secret decrypted.
+Widget extension -> Pasteboard (prefix + code) [Pasteboard = code, this device]: The code is copied for this device only, and with an expiry date.
+Widget extension -> System (result) [Widget extension = done; Pasteboard = empty again]: The intent ends and the system reloads the control. Later, the copied code expires on its own.
 ```
 
 The app-lock check deserves a word. `authenticationPolicy` is a static constant, so it cannot
@@ -481,6 +471,26 @@ What I like about this set of frameworks, after two apps, is that they reward
 the same discipline: decide what your data is, put it somewhere every process
 can read, and describe actions as intents rather than screens. Once that is done,
 a widget, a control, a Siri phrase and a Shortcut are mostly declarations.
+
+```quiz
+Your widget needs a countdown that changes every second. How do you build it?
+- One timeline entry per second
++ With `Text(timerInterval:)`, in a single entry
+- With a `Timer` inside the view
+> The system animates that view without running your code. A `Timer` has no process to live in, and an entry per second goes far beyond what WidgetKit promises.
+
+Your widget lets people choose one of the places they have saved in the app. What is that parameter?
+- An `AppEnum` with the most popular places
+- A text field where they type the name
++ An `AppEntity`, with a query that reads the App Group
+> An `AppEnum` is fixed when you compile. The user's own data needs a query, and the query runs in the extension, so the data has to be in the shared container.
+
+The app refreshes in the foreground and the data has not changed. Do you reload the widgets?
++ No, they would show the same thing
+- Yes, reloads from the foreground are free
+- Yes, or WidgetKit will think that the widget is abandoned
+> It doesn't count against the budget, but it still wakes the extension and draws every view again. Compare first, then reload.
+```
 
 ## Further reading
 

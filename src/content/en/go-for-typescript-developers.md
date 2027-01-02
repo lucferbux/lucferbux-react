@@ -100,7 +100,7 @@ In practice this makes tests trivial: a five-line struct in the test file itself
 > [!TIP]
 > Keep consumer-side interfaces to the one or two methods the consumer calls. The smaller the interface, the more types satisfy it by accident — which is the point.
 
-## 3 · Concurrency with channels
+## 3 · Concurrency with goroutines
 
 A goroutine isn't an OS thread: it's a coroutine the runtime multiplexes onto a handful of real threads. Starting ten thousand is unremarkable.
 
@@ -132,26 +132,21 @@ func fetchAll(ctx context.Context, urls []string) ([]Result, error) {
 
 That's `Promise.all` with cancellation: if one goroutine returns an error, `errgroup` cancels the context and the rest give up.
 
-```mermaid title="errgroup: the first error cancels the rest"
-sequenceDiagram
-  participant F as fetchAll
-  participant G1 as goroutine 1
-  participant G2 as goroutine 2
-  participant G3 as goroutine 3
-  F->>G1: g.Go(fetch url 1)
-  F->>G2: g.Go(fetch url 2)
-  F->>G3: g.Go(fetch url 3)
-  Note over F: g.Wait() blocks
-  G1-->>F: ok
-  G2-->>F: error
-  Note over F,G3: errgroup cancels ctx
-  G3-->>F: ctx.Err() — gives up early
-  Note over F: Wait returns the first error
+```play title="errgroup: the first error cancels the rest"
+nodes: fetchAll | errgroup
+nodes: goroutine 1 | goroutine 2 | goroutine 3
+fetchAll -> goroutine 1, goroutine 2, goroutine 3 (g.Go) [goroutine 1 = fetching; goroutine 2 = fetching; goroutine 3 = fetching]: One `g.Go` per URL. The loop does not wait: the three requests are on their way at once.
+fetchAll -> errgroup (g.Wait) [fetchAll = blocked]: `g.Wait()` blocks this goroutine, not the thread. There is no `await` and no coloured functions.
+goroutine 1 -> errgroup (nil) [goroutine 1 = done]: The first one finishes and writes `results[0]`. Each goroutine has its own index, so no lock is needed.
+goroutine 2 -> errgroup (error) [goroutine 2 = failed; errgroup = keeps first error]: The second one fails. `errgroup` keeps this error; later ones are ignored.
+errgroup -> goroutine 3 (ctx cancelled) [errgroup = ctx cancelled]: It also cancels the context. With `Promise.all`, the third request would carry on for nothing.
+goroutine 3 -> errgroup (ctx.Err) [goroutine 3 = gave up]: The third one stops because `fetch` received that `ctx` and listens to it. If it ignored it, `Wait` would have to wait for it to finish.
+errgroup -> fetchAll (first error) [fetchAll = returns the error]: Only when all three have returned does `Wait` come back, with the first error. No goroutine is left behind.
 ```
 
 And that's the piece a JavaScript developer is missing without knowing it: **`context.Context` is a cancellation mechanism that threads through the entire stack**. JavaScript has `AbortController`, but almost nobody propagates it. In Go, `ctx` is the first parameter by convention precisely so that it always is.
 
-## 4 · The zero value is always useful
+## 4 · The zero value is useful
 
 Go has no constructors. Every type has a valid zero value, and well-designed libraries make that zero value work:
 
@@ -162,6 +157,8 @@ buf.WriteString("hello")
 var mu sync.Mutex        // ready to use
 mu.Lock()
 ```
+
+The exception that catches everybody is the map: you can read from a `nil` one, but writing to it panics. Create it with `make` or a literal.
 
 The uncomfortable corollary: there's no distinction between "zero" and "not provided". An `int` at 0 might be a legitimate value or a field nobody filled in. When that difference matters — typically when deserialising JSON — you reach for a pointer:
 
@@ -192,3 +189,23 @@ func Map[T, U any](items []T, fn func(T) U) []U {
 A small HTTP service. The standard library is enough — `net/http` with Go 1.22's routing covers most of it — and in a backend-for-frontend you'll hit exactly the four ideas above: errors as values at every call, interfaces for the clients you need to fake, goroutines to parallelise requests, and `context` to propagate cancellation when the user closes the tab.
 
 After a couple of weeks, `if err != nil` stops looking like noise and starts looking like information.
+
+```quiz
+In an `errgroup`, one goroutine fails and another ignores its `ctx`. When does `Wait` return?
+- As soon as the first one fails
++ When they have all finished
+- When the context is cancelled
+> Cancelling is a warning, not a kill. `Wait` always waits for everybody, so a goroutine that does not listen makes the error arrive late.
+
+The field is `Retries int` and the JSON does not include it. What do you see after `Unmarshal`?
++ A 0, the same as if they had sent 0
+- A `nil`
+- An error for the missing field
+> The field stays at its zero value and there is no trace of the absence. If you need to tell the two apart, use `*int`.
+
+You declare `var m map[string]int` and run `m["a"] = 1`. What happens?
+- It works, like `bytes.Buffer`
+- It does not compile
++ It panics when it runs
+> The zero value of a map is `nil`: it can be read, but there is nowhere to write. You need `make`.
+```

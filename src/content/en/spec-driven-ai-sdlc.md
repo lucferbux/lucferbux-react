@@ -48,7 +48,7 @@ For a small feature on this site, the whole thing fits in a screen:
 **Problem.** Readers can't tell a two-minute note from a twenty-minute guide.
 
 **Constraints.**
-- Both locales. The label goes through `useT()`, never a string literal.
+- Both locales. The label goes through `useTranslation()`, never a string literal.
 - Computed at build time: no extra work in the visitor's browser.
 
 **Reuse.** `parseFrontmatter` already strips the YAML; count words after it.
@@ -70,19 +70,16 @@ Verify: Tests, type-check and the commands the spec named. Executable, not vibes
 Review: Did it do what the spec said? Was the spec right?
 ```
 
-```mermaid title="Where each kind of knowledge lives"
-flowchart LR
-  subgraph repo["Repository — permanent"]
-    A["AGENTS.md / CLAUDE.md<br/>rules nobody could guess"]
-  end
-  subgraph task["Per task — disposable"]
-    S["Spec<br/>problem · constraints · reuse · checks"]
-    P["Plan"]
-  end
-  A --> P
-  S --> P --> I["Implementation"] --> V{"Verify"}
-  V -- "spec was wrong" --> S
-  V -- "passes" --> R["Review"]
+```play title="A spec that turns out to be wrong"
+nodes: Spec | Plan | Code
+nodes: AGENTS.md | Checks | Reviewer
+Spec -> Plan (one page) [Spec = version 1; Plan = proposed]: Imagine the reading-time spec from above. The agent reads it and proposes how to do it.
+AGENTS.md -> Plan (permanent rules) [Plan = agreed]: What is true for every task doesn't go in the spec: it comes from the repository. You correct the plan here, while it is cheap.
+Plan -> Code (implement) [Code = follows version 1]: The agent counts every word of the file after the frontmatter, as the spec says.
+Code -> Checks (run) [Checks = pass, looks wrong]: The tests pass, but a post that is mostly code says forty minutes. The code is right and the spec isn't.
+Checks -> Spec (what we learnt) [Spec = version 2; Code = out of date]: You stop and write one line: code blocks don't count. If you only patched the code, the next person would find this out again.
+Spec -> Code (corrected) [Code = follows version 2; Checks = pass]: The agent changes the code to match, and now there is a check for it too.
+Code -> Reviewer (diff + spec) [Reviewer = can compare them]: The reviewer sees what was asked for and what was done. With only the diff, they would have to guess the first.
 ```
 
 | Lives in | Changes | Example |
@@ -91,7 +88,7 @@ flowchart LR
 | Spec | Per task | "Keep the v1 endpoint working" |
 | Code | Constantly | How it is actually done |
 
-The return arrow is the part everyone skips and the part that pays. Almost always, implementing reveals the specification was wrong: a constraint that doesn't hold, a case nobody considered, a false assumption. If that discovery only lives in the diff, the next person rediscovers it.
+The step back to the spec is the part everyone skips and the part that pays. Almost always, implementing reveals the specification was wrong: a constraint that doesn't hold, a case nobody considered, a false assumption. If that discovery only lives in the diff, the next person rediscovers it.
 
 > [!TIP]
 > In practice the discipline is simple: when the plan turns out to be wrong halfway through implementation, stop and correct the document rather than improvising onward.
@@ -122,6 +119,20 @@ flowchart LR
 ```
 
 Without a specification, both collapse into "does this code look fine to me?", which is the form of review that lets the most through.
+
+```quiz
+Halfway through, you find that a constraint in the spec was false. What do you do?
+- Work around it in the code and explain it in the PR
+- Finish what was specified and open a ticket
++ Stop and correct the spec first
+> If the discovery lives only in the diff, whoever reads the spec next starts from the same false premise.
+
+Which of these lines belongs in the spec of one task?
+- In this repository, `md:` means 650px
++ Keep the v1 endpoint working
+- Create a `useReadingTime` hook with a `useMemo`
+> The first is true for every task, so it goes in `AGENTS.md`. The third dictates the implementation, which is what you want the agent to explore.
+```
 
 ## What it doesn't fix
 

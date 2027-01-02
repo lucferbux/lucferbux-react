@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="client-go from the inside: the machine under every controller">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c98c31" />
+      <stop offset="55%" stop-color="#eabe7d" />
+      <stop offset="100%" stop-color="#007789" />
+    </linearGradient>
+    <filter id="soften" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="28" />
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <g filter="url(#soften)">
+    <path d="M 508.5 306.6 Q 508.5 306.6 464.3 363.4 Q 420.1 420.1 359.1 432.0 Q 298.2 443.9 225.3 417.9 Q 152.4 391.9 144.1 302.6 Q 135.7 213.3 206.3 144.8 Q 276.9 76.3 354.4 127.2 Q 431.8 178.2 470.2 242.4 Z" fill="#c98c31" opacity="0.41" />
+    <path d="M 1032.6 195.5 Q 1032.6 195.5 948.6 291.8 Q 864.6 388.2 755.9 431.5 Q 647.1 474.8 546.8 398.8 Q 446.4 322.8 418.0 181.8 Q 389.6 40.7 516.5 -30.0 Q 643.3 -100.8 752.2 -46.9 Q 861.2 7.0 946.9 101.2 Z" fill="#eabe7d" opacity="0.48" />
+    <path d="M 943.5 537.9 Q 943.5 537.9 900.0 626.5 Q 856.5 715.1 757.7 749.8 Q 658.9 784.5 591.2 707.3 Q 523.5 630.2 512.1 532.4 Q 500.7 434.6 588.8 402.3 Q 676.9 370.1 764.0 368.8 Q 851.0 367.6 897.3 452.7 Z" fill="#007789" opacity="0.31" />
+    <path d="M 1198.4 219.5 Q 1198.4 219.5 1171.7 258.8 Q 1145.0 298.0 1101.5 311.8 Q 1058.1 325.6 1022.5 295.5 Q 987.0 265.4 961.7 207.3 Q 936.4 149.2 995.8 124.7 Q 1055.1 100.2 1099.5 121.3 Q 1143.9 142.4 1171.2 180.9 Z" fill="#c98c31" opacity="0.58" />
+    <path d="M 191.1 183.6 Q 191.1 183.6 168.5 252.3 Q 145.8 320.9 74.2 325.8 Q 2.7 330.7 -61.6 296.2 Q -125.8 261.6 -116.4 188.1 Q -107.0 114.6 -56.4 56.9 Q -5.8 -0.8 63.7 30.5 Q 133.3 61.9 162.2 122.7 Z" fill="#eabe7d" opacity="0.47" />
+    <path d="M 1345.1 342.0 Q 1345.1 342.0 1278.5 412.7 Q 1212.0 483.3 1129.0 529.5 Q 1046.0 575.7 959.6 513.3 Q 873.1 450.9 896.4 353.2 Q 919.6 255.4 987.8 203.7 Q 1056.0 152.0 1162.8 140.2 Q 1269.6 128.4 1307.4 235.2 Z" fill="#007789" opacity="0.53" />
+    <path d="M 488.8 223.3 Q 488.8 223.3 465.0 327.7 Q 441.1 432.1 338.4 412.9 Q 235.7 393.7 138.9 364.5 Q 42.0 335.3 82.9 243.0 Q 123.7 150.7 173.4 74.1 Q 223.1 -2.5 308.6 35.5 Q 394.1 73.5 441.5 148.4 Z" fill="#c98c31" opacity="0.56" />
+  </g>
+  <rect width="1200" height="630" fill="#000000" opacity="0.20" />
+
+  <text x="80" y="237.67999999999998" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="600" letter-spacing="3" fill="#ffffff" opacity="0.85">KUBERNETES</text>
+  <text x="80" y="293" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">client-go from the inside: the</text>
+    <text x="80" y="361" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">machine under every controller</text>
+  <text x="80" y="566" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="600" fill="#ffffff" opacity="0.85">lucferbux.dev</text>
+</svg>

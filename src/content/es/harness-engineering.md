@@ -16,30 +16,23 @@ Ese «todo lo que rodea» ya tiene nombre. El [artículo de Birgitta Böckeler e
 
 Si desmontas un agente de código, lo que queda es un bucle. El *harness* envía al modelo un prompt y una lista de herramientas. El modelo responde con texto o con una o varias llamadas a herramientas. El *harness* las ejecuta, añade los resultados y vuelve a preguntar. Cuando el modelo responde sin llamar a ninguna herramienta, el turno termina. La [explicación de OpenAI sobre el bucle de Codex](https://openai.com/index/unrolling-the-codex-agent-loop/) describe justo esto: el ciclo se repite hasta que el modelo deja de pedir herramientas y escribe un mensaje para el usuario.
 
-```mermaid title="One turn of the agent loop"
-sequenceDiagram
-  autonumber
-  participant U as User
-  participant H as Harness
-  participant M as Model
-  participant T as Tools
-  U->>H: Task
-  H->>H: Assemble context<br/>system prompt, rules, tools
-  loop Until the model stops calling tools
-    H->>M: Messages + tool definitions
-    M-->>H: Tool call(s)
-    H->>H: Permissions, hooks, sandbox
-    H->>T: Execute
-    T-->>H: Result (trimmed)
-    H->>H: Append result to history
-  end
-  M-->>H: Final message, no tool calls
-  H-->>U: Answer + changed files
+```play title="Un turno del bucle del agente, con una llamada denegada"
+nodes: User | Harness | Model
+nodes: Permissions | Sandbox
+User -> Harness (task) [Harness = 1 message]: Pides que arregle un test que falla. El harness pone delante de tu mensaje su system prompt, los ficheros de reglas y la lista de herramientas.
+Harness -> Model (prompt + tools) [Model = reading]: El modelo ve lo que hay en esta petición y nada más. No guarda memoria entre una llamada y la siguiente.
+Model -> Harness (tool call) [Model = waiting; Harness = 2 messages]: Pide leer `.env`. Todavía no ha pasado nada: una llamada a una herramienta es solo una petición, escrita en JSON.
+Harness -> Permissions (may it?) [Permissions = denied]: Una regla de denegación coincide, así que el fichero no se llega a abrir. Quien ha dicho que no es el harness, no el modelo.
+Permissions -> Harness (reason) [Harness = 3 messages]: La negativa entra en el historial como un resultado de herramienta marcado como error. Sin ella, el modelo no sabría por qué no ha recibido nada.
+Harness -> Model (all of it again) [Model = reading; Permissions =]: La segunda llamada vuelve a enviar los tres mensajes, más todo lo que llevaban delante.
+Model -> Harness (tool call) [Model = waiting; Harness = 4 messages]: Ha leído el motivo y toma otro camino: ejecutar el test y mirar el error.
+Harness -> Sandbox (run) [Permissions = allowed; Sandbox = ran; Harness = 5 messages]: Esta sí se permite. El comando se ejecuta con las escrituras limitadas al proyecto, y su salida se recorta y se añade al historial.
+Model -> User (text, no tools) [Model = done; Harness = turn over]: Unas llamadas después, el modelo responde sin pedir ninguna herramienta. Es la única señal que necesita el harness para parar.
 ```
 
 En código, contra el SDK de Anthropic, ese bucle es lo bastante corto como para leerlo de una sentada:
 
-```ts title="agent-loop.ts" {16,24}
+```ts title="agent-loop.ts" {18,24}
 import Anthropic from "@anthropic-ai/sdk";
 import { tools, execute } from "./tools"; // definitions + an executor you own
 
@@ -87,7 +80,7 @@ flowchart TB
   subgraph during["Around each tool call"]
     P["Permissions"]
     S["Sandbox"]
-    HK["Hooks"]
+    HK["Hooks<br/>before and after"]
   end
   subgraph over["Over the session"]
     SA["Sub-agents"]
@@ -97,7 +90,7 @@ flowchart TB
   L(["Agent loop"])
   C --> L
   TL --> L
-  L --> P --> S --> HK --> L
+  L --> HK --> P --> S --> L
   L --> SA
   L --> CP
   L --> PS
@@ -155,7 +148,7 @@ flowchart TB
   REQ(["Request to the model"])
 ```
 
-El orden no es casual. Tanto [Claude Code](https://code.claude.com/docs/en/prompt-caching) como Codex ponen primero lo que casi nunca cambia, porque la caché de prompts compara el inicio de la petición de forma exacta: si cambias algo en el prefijo, todo lo que viene detrás se recalcula. Por eso Claude Code no aplica un `CLAUDE.md` editado a mitad de sesión, y por eso conectar un servidor MCP puede hacer que el siguiente turno sea lento. Qué entra *dentro* de ese presupuesto, y cuándo, da para un artículo propio: [Context engineering](/blog/context-engineering). Qué poner en el fichero de reglas está en [Reglas eficaces para asistentes de IA](/blog/ai-coding-rules).
+El orden no es casual. Tanto [Claude Code](https://code.claude.com/docs/en/prompt-caching) como Codex ponen primero lo que casi nunca cambia, porque la caché de prompts compara el inicio de la petición de forma exacta: si cambias algo en el prefijo, todo lo que viene detrás se recalcula. Por eso Claude Code no aplica un `CLAUDE.md` editado a mitad de sesión, y por eso conectar un servidor MCP puede hacer que el siguiente turno sea lento. Qué entra *dentro* de ese presupuesto, y cuándo, da para un artículo propio: [Context engineering](/blog/context-engineering). Qué poner en el fichero de reglas está en [Reglas efectivas para asistentes de IA](/blog/ai-coding-rules).
 
 ### Permisos y sandbox: dos preguntas distintas
 
@@ -240,7 +233,7 @@ Comparar *harnesses* es sobre todo comparar valores por defecto. Estos son dos q
 | **Fichero de reglas** | `CLAUDE.md`; lee `AGENTS.md` cuando no hay `CLAUDE.md` | `AGENTS.md` |
 | **Aprobación** | Modos de permisos: `default`, `acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions` | `approval_policy`: `on-request`, `never` |
 | **Sandbox** | Opcional para comandos de shell; Seatbelt / bubblewrap; lista de dominios permitidos | `sandbox_mode`: `read-only`, `workspace-write`, `danger-full-access`; Seatbelt / bubblewrap / Windows nativo |
-| **Puntos de extensión** | Hooks, skills, subagentes, MCP, plugins | Servidores MCP, `AGENTS.md`, `config.toml` |
+| **Puntos de extensión** | Hooks, skills, subagentes, MCP, plugins | Hooks, skills, subagentes, MCP, plugins |
 | **Compactación** | Automática cerca del límite, o `/compact` con un foco | Endpoint de compactación por encima de un umbral de tokens |
 
 Las filosofías difieren de una forma que se nota en el día a día. La [documentación de sandbox de Codex](https://learn.chatgpt.com/docs/sandboxing) hace del sandbox la frontera principal y de la aprobación la excepción para salir de él. Claude Code partió de la aprobación por acción y añadió encima el sandbox y un modo automático. Ninguno está mal; fallan de forma distinta. Un *harness* que prioriza el sandbox puede hacer mucho daño *dentro* del espacio de trabajo; uno que prioriza la aprobación puede acostumbrarte a pulsar «sí» sin leer.
@@ -291,6 +284,26 @@ El *harness* no puede aportar el criterio que el modelo no tiene, ni volver prec
 El trabajo en el *harness* también tiene su curva de coste. Cada hook añade latencia a cada llamada a herramienta, cada regla añade tokens a cada petición y cada subagente multiplica el gasto. Para un script puntual o una prueba exploratoria, el *harness* de serie con valores razonables sobra; yo solo empezaría a codificar reglas después de ver el mismo fallo dos veces. Y el *harness* interior cambia bajo tus pies: las funcionalidades se mueven entre versiones, así que todo lo que montes sobre un hook o una opción concretos merece una comprobación rápida después de actualizar.
 
 El modelo es la parte que alquilas. El *harness* es la parte que es tuya, y precisamente por eso merece la atención.
+
+```quiz
+El agente ha hecho dos force push este mes, aunque `AGENTS.md` lo prohíbe. ¿Qué cambias?
+- Subir la regla al principio del fichero, en mayúsculas
+- Pasar a un modelo más grande, que siga mejor las instrucciones
++ Añadir una regla de denegación o un hook `PreToolUse`
+> Un fichero de reglas es un consejo, lo escribas como lo escribas. Lo que no te puedes permitir que falle lo tiene que imponer código que se ejecuta fuera del modelo.
+
+Activas el sandbox y dejas de pedir aprobación dentro del espacio de trabajo. ¿Qué puede salir mal todavía?
++ El agente puede borrar trabajo sin commit del proyecto
+- Nada: todas las acciones quedan ya dentro de una frontera
+- Un comando de shell puede escribir en cualquier sitio de tu carpeta personal
+> El sandbox limita hasta dónde llega un comando, y el espacio de trabajo está a su alcance. Los permisos deciden si se ejecuta; el sandbox, qué puede tocar.
+
+El hook del linter solo imprime «lint failed». ¿Qué es lo más probable?
+- El agente lo arregla igualmente, porque el código es suyo
++ El agente gasta turnos en averiguar qué ha fallado
+- La edición se deshace hasta que desaparezca el error
+> Un sensor vale lo que vale su mensaje. Nombra el fichero, la regla y el arreglo, y la siguiente llamada ya puede actuar. Un hook `PostToolUse` se ejecuta después de la edición, así que no deshace nada.
+```
 
 ## Para seguir aprendiendo
 

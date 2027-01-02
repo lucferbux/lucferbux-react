@@ -71,27 +71,17 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 }
 ```
 
-```mermaid title="Same call, two identities"
-sequenceDiagram
-  autonumber
-  participant U as Browser
-  participant A as BFF A
-  participant B as BFF B
-  participant K as API server
-  U->>A: request with the user's token
-  alt A calls with its own service account
-    A->>B: service token
-    B->>K: read as the service
-    K-->>B: allowed, the service can read it
-    B-->>A: data
-    A-->>U: data the user was never granted
-  else A forwards the user's token
-    A->>B: same user token
-    B->>K: read as the user
-    K-->>B: 403 if the user lacks RBAC
-    B-->>A: error
-    A-->>U: error, permissions never grew
-  end
+```play title="El mismo clic, con dos identidades"
+nodes: Browser | BFF A
+nodes: BFF B | API server
+Browser -> BFF A (user token) [BFF A = has user token]: Este usuario no puede leer despliegues. Abre una pantalla de A que los necesita, y esos datos son de B.
+BFF A -> BFF B (service token) [BFF B = client for A]: Primero, lo fácil: A llama con su propia credencial. El token del usuario se queda aquí.
+BFF B -> API server (read as A) [API server = allowed]: B no hace nada mal. Construye un cliente con el token que le dan, y la cuenta de A puede leer.
+BFF A -> Browser (data) [Browser = sees too much]: Los datos hacen el camino de vuelta y el usuario ve lo que nadie le concedió. En ningún log aparece un error.
+Browser -> BFF A (user token) [Browser =; BFF B =; API server =]: Ahora el mismo clic, con la regla: la identidad del usuario original, siempre.
+BFF A -> BFF B (same user token) [BFF B = client for the user]: A copia la cabecera que recibió. Para B es lo mismo que una petición directa.
+BFF B -> API server (read as the user) [API server = 403]: El servidor de la API ve quién pregunta de verdad y se niega.
+BFF A -> Browser (error) [Browser = sees an error]: El error vuelve por B y por A. Dos saltos, y los permisos no han crecido en ninguno.
 ```
 
 Esto hace imposible una clase entera de errores. No hay un camino por el que
@@ -178,7 +168,7 @@ rutas previstas son parte del diseño, no un extra de seguridad que se añade
 luego.
 
 ```yaml
-# Only BFF A may reach BFF B.
+# Only the host, which proxies the browser, and BFF A may reach BFF B.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -189,6 +179,8 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
+        - podSelector:
+            matchLabels: { app: host }
         - podSelector:
             matchLabels: { app: bff-a }
       ports:
@@ -206,3 +198,23 @@ Reenviar la identidad en vez de sustituirla no es una decisión de seguridad que
 se toma al final: es lo que hace que el sistema sea razonable. Cuando cada salto
 conserva al usuario, la pregunta «¿puede esta persona hacer esto?» tiene una
 sola respuesta y vive en un solo sitio.
+
+```quiz
+El BFF A llama al BFF B con la cuenta de servicio de A. ¿Quién puede acabar leyendo los datos de B?
+- Solo los usuarios que tienen permiso sobre ellos
++ Cualquiera que llegue a A
+- Nadie: los datos se quedan entre servidores
+> B y el servidor de la API solo ven a A. Si el usuario tenía permiso o no es una pregunta que ya no hace nadie.
+
+En el despliegue de A falta la dirección de B. ¿Cuándo quieres enterarte?
++ Cuando A arranca
+- Cuando alguien abre la pantalla que necesita a B
+- Nunca: A puede leer la API del clúster en su lugar
+> Un pod que se niega a arrancar lo ve quien está desplegando. Una pantalla que falla tres días después la ve un usuario.
+
+A reenvía el token del usuario y B responde 403. ¿Qué debería hacer A?
+- Reintentar con su propia cuenta de servicio
+- Devolver una lista vacía para que la pantalla no se rompa
++ Pasar el error hacia arriba
+> Reintentar con otra identidad es justo la escalada que querías evitar. Y una lista vacía le cuenta al usuario algo falso: que no hay nada.
+```

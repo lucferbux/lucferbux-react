@@ -63,6 +63,12 @@ everything the previous level needs, plus much better evaluation and much better
 The table is the argument in miniature. Every step to the right buys flexibility and pays for
 it in how hard it is to know whether the thing works.
 
+Part of that price is arithmetic. If every step is a decision and the decisions don't correct each other, their odds multiply. The figures below are examples, and the model is simple: independent steps, all equally reliable, and a check that never rejects a good one.
+
+```sim reliability title="Steps that are each 95% right"
+Start with 20 steps and see what is left of the 95%. Then move the last slider: it is the check after each step, with one retry, that a workflow lets you put in code.
+```
+
 ## Four questions that decide it
 
 I don't use a scoring rubric. I ask four questions about the task, and usually one of them
@@ -162,8 +168,10 @@ Resume: A replacement worker replays the history and continues exactly where the
 
 Agent frameworks have converged on parts of this. LangGraph, for example, saves graph state
 through a checkpointer and can pause a run with [`interrupt()`](https://docs.langchain.com/oss/python/langgraph/interrupts)
-until you resume it with the same thread id. It covers the human-in-the-loop case well; what it
-doesn't give you is per-step retry policies and replay of arbitrary code.
+until you resume it with the same thread id. It can also retry a node with its own
+[retry policy](https://docs.langchain.com/oss/python/langgraph/fault-tolerance). What the library
+alone doesn't give you is a service that notices a dead process and continues the run somewhere
+else: something of yours has to call it again with that thread id.
 
 > [!WARNING]
 > Activities run _at least once_. A retry after a timeout can repeat a side effect that already
@@ -293,23 +301,17 @@ explore however it likes, but what comes out is either a flake with a summary or
 most five files, and anything else fails loudly. The heartbeat on every turn lets Temporal tell a
 slow agent from a dead one.
 
-```mermaid title="One run, with a human in the middle"
-sequenceDiagram
-  autonumber
-  participant W as Workflow
-  participant A as diagnose activity
-  participant R as Reviewer
-  participant G as Git host
-  W->>A: diagnose(failure)
-  loop every agent turn
-    A-->>W: heartbeat
-  end
-  A-->>W: fix, 2 files
-  W->>R: notify: a fix is waiting for review
-  Note over W: Durable wait, up to 24 hours.<br/>Worker restarts replay the history.
-  R->>W: signal review, approved
-  W->>G: openDraftPr on triage/run-id
-  G-->>W: PR url
+```play title="One run, with a crash and a human in the middle"
+nodes: Workflow | Event history
+nodes: Diagnose agent | Reviewer | Git host
+Workflow -> Diagnose agent (the failure) [Event history = 1 result; Diagnose agent = exploring]: The failure is fetched and recorded. The agent starts, with a heartbeat on every turn.
+Diagnose agent -> Event history (fix, 2 files) [Event history = 2 results; Diagnose agent = done]: Twenty minutes of agent end as one line in the history. From here on, that answer is fixed.
+Workflow -> Reviewer (please review) [Workflow = waits up to 24 h; Event history = 3 results + timer]: The workflow waits for a signal. No process is needed to hold that wait.
+Workflow [Workflow = worker is gone]: At night the pod is moved and the worker dies. Everything it had in memory is lost.
+Event history -> Workflow (replay) [Workflow = waiting again]: Another worker runs the function from its first line. Every `await` gets its recorded answer, so the agent is not called or paid for again.
+Reviewer -> Workflow (approved) [Workflow = goes on; Event history = + signal]: The reviewer answers in the morning. They never find out about the crash.
+Workflow -> Git host (open a PR) [Git host = draft PR open]: The PR is opened, but the reply is lost on the way back. To Temporal, the activity has failed.
+Workflow -> Git host (retry) [Git host = still one PR; Workflow = completed]: The retry looks for the branch `triage/<runId>` and finds the PR. The history doesn't protect you here: your idempotent code does.
 ```
 
 ### A workflow as an agent's tool
@@ -336,12 +338,13 @@ export async function startTriage({ runId }: { runId: string }) {
     await client.workflow.start(triageNightlyFailure, {
       taskQueue: "triage",
       workflowId,
+      workflowIdReusePolicy: "REJECT_DUPLICATE", // the default allows a new run once it closes
       args: [runId],
     });
     return { workflowId, status: "started" };
   } catch (err) {
     if (err instanceof WorkflowExecutionAlreadyStartedError) {
-      return { workflowId, status: "already running" };
+      return { workflowId, status: "already started" };
     }
     throw err;
   }
@@ -384,6 +387,26 @@ And the line moves. A step that needs an agent today may be a workflow tomorrow 
 enough runs to write the path down, and the reverse happens when the inputs get messier than you
 planned. I'd rather design so that a step can change sides without rewriting everything around
 it, which is the real argument for hybrids.
+
+```quiz
+Every ticket is classified and then sent to one of four queues. What do you build?
+- An agent with four tools, one per queue
++ A workflow with one model call
+- A fixed pipeline, with a rule for each word
+> The content varies but the path doesn't. Only the classification needs a model; a loop would pay for deciding something that is already decided.
+
+The worker dies after the agent's answer was recorded and before the PR. What happens when the workflow resumes?
+- The agent runs again and may give another fix
+- The run is marked as failed and waits for you
++ The recorded answer is read and it goes on
+> The code runs again from the start, but finished activities return what the history holds. That is why the model call has to live in an activity.
+
+The agent is wrong in one of every five diagnoses. What does a durable workflow do about it?
++ Nothing: you need evals and a gate
+- It retries the step until the diagnosis is right
+- It replays the history and corrects the answer
+> To the engine, a wrong answer with a valid shape is a success. Durability protects you from infrastructure, not from bad judgement.
+```
 
 ## Further reading
 

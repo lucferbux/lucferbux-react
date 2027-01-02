@@ -14,7 +14,7 @@ El equipo de ingeniería de Anthropic llama a la disciplina de gestionar eso [co
 
 ## La ventana es un presupuesto, no un cubo
 
-El modelo mental tentador es un cubo: las ventanas más grandes caben más, así que mete más. La investigación dice lo contrario.
+El modelo mental tentador es un cubo: en las ventanas más grandes cabe más, así que mete más. La investigación dice lo contrario.
 
 [Lost in the Middle](https://aclanthology.org/2024.tacl-1.9/) (Liu et al., TACL 2024) mostró que los modelos aprovechan mejor la información al principio y al final de una entrada larga que la que está en medio, y que el rendimiento baja a medida que crece la entrada, incluso en modelos pensados para contextos largos. El informe [Context Rot](https://www.trychroma.com/research/context-rot) de Chroma probó 18 modelos y encontró la misma forma en tareas deliberadamente sencillas: la fiabilidad cae al aumentar la longitud, los distractores hacen más daño cuanto más larga es la entrada y, en un benchmark realista de memoria, los modelos lo hacían mucho mejor con un prompt enfocado de unos cientos de tokens que con el completo de más de cien mil.
 
@@ -91,11 +91,17 @@ paths:
 - Document IDs come from the schema's `idFrom`. Don't generate them in the UI.
 ```
 
-La misma documentación es tajante con el fichero raíz: menos de 200 líneas, porque los ficheros más largos consumen más contexto y reducen la adherencia. Es el presupuesto de atención otra vez, aplicado al único fichero que siempre está cargado. El criterio para decidir qué va en él está en [Reglas eficaces para asistentes de IA](/blog/ai-coding-rules).
+La misma documentación es tajante con el fichero raíz: menos de 200 líneas, porque los ficheros más largos consumen más contexto y reducen la adherencia. Es el presupuesto de atención otra vez, aplicado al único fichero que siempre está cargado. El criterio para decidir qué va en él está en [Reglas efectivas para asistentes de IA](/blog/ai-coding-rules).
 
 ## La salida de las herramientas es la partida más grande
 
 En una sesión larga de código, la capa de conversación acaba empequeñeciendo a todo lo demás, y dentro de ella mandan los resultados de herramientas: ejecuciones de tests, logs de build, resultados de búsqueda, ficheros enteros. Eso convierte la frontera de las herramientas en el sitio más barato para ahorrar contexto, y es una decisión del *harness*, no del modelo (más sobre eso en [Harness engineering](/blog/harness-engineering)).
+
+Mueve el control del simulador para verlo. Las cifras son de ejemplo, no una medición: una ventana de 200.000 tokens, 20.000 de prefijo fijo y un agente que en cada turno lee algo de 6.000 tokens.
+
+```sim context-window title="Qué llena la ventana"
+Pasa de 20 a 80 turnos y mira cómo se compacta la ventana. Luego activa cada opción: una recorta cada resultado a 1.500 tokens, la otra manda dos de cada tres lecturas a un subagente. El total no cuenta lo que gasta el subagente.
+```
 
 La guía de Anthropic sobre [cómo escribir herramientas para agentes](https://www.anthropic.com/engineering/writing-tools-for-agents) recomienda paginar, filtrar y truncar con valores por defecto razonables y, la parte que la gente se salta, decirle al agente cómo conseguir más cuando un resultado se ha cortado. Las [lecciones de context engineering de Manus](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus) añaden un principio que me gusta mucho: que la compresión sea *recuperable*. Quita el contenido, conserva la ruta o la URL, para que la información pueda volver si hace falta.
 
@@ -128,7 +134,7 @@ La misma idea vale para cómo escribo los prompts: «ejecuta los tests de `UserT
 
 Tarde o temprano la ventana se llena igualmente. La compactación resume el historial hasta ese momento y continúa a partir del resumen. Claude Code lo hace automáticamente cerca del límite; también puedes ejecutar `/compact` con un foco, como `/compact keep the decisions about the table migration`, para que el resumen conserve lo que tú eliges y no lo que adivina la pasada automática.
 
-Lo que importa es qué vuelve después. La [página de la ventana de contexto](https://code.claude.com/docs/en/context-window) de Claude Code lo detalla: el *system prompt* se mantiene, el `CLAUDE.md` de la raíz del proyecto y la memoria automática se releen de disco, las *skills* invocadas se reinyectan hasta un límite y se releen hasta cinco ficheros editados recientemente. Las instrucciones que diste solo en la conversación se resumen con todo lo demás, y así es como suele ocurrir el «se le ha olvidado lo que le dije».
+Lo que importa es qué vuelve después. La [página de la ventana de contexto](https://code.claude.com/docs/en/context-window) de Claude Code lo detalla: el *system prompt* se mantiene, el `CLAUDE.md` de la raíz del proyecto y la memoria automática se releen de disco, las *skills* invocadas se reinyectan hasta un límite y el agente recibe las rutas de hasta cinco ficheros modificados hace poco, para que pueda volver a leerlos. Las reglas por ruta y los ficheros de reglas anidados solo vuelven cuando toca un fichero que coincide. Las instrucciones que diste solo en la conversación se resumen con todo lo demás, y así es como suele ocurrir el «se le ha olvidado lo que le dije».
 
 ```mermaid title="A session's lifecycle"
 stateDiagram-v2
@@ -171,18 +177,14 @@ Un contrapeso de Manus: no limpies todos los fallos. Dejar en la ventana un inte
 
 La herramienta de contexto más eficaz que uso es no meter las cosas en la ventana principal. Un subagente trabaja en su propia ventana, hace ahí la exploración ruidosa y devuelve un resumen. En Claude Code arranca con el encargo de delegación y no con el historial del padre, y solo vuelve su informe final ([documentación de subagentes](https://code.claude.com/docs/en/sub-agents)). El artículo de context engineering de Anthropic describe los resúmenes que devuelven como de entre mil y dos mil tokens, normalmente, para una exploración que pudo consumir decenas de miles.
 
-```mermaid title="Exploration stays in the child's window"
-sequenceDiagram
-  participant P as Main session
-  participant S as Explore sub-agent
-  participant R as Repository
-  P->>S: Where is table sorting implemented?<br/>Return paths + what to reuse
-  loop Many searches and reads
-    S->>R: grep, glob, read
-    R-->>S: Thousands of lines
-  end
-  S-->>P: 25-line summary with paths
-  Note over P: Main window grows by the summary only
+```play title="La exploración se queda en la ventana del hijo (cifras de ejemplo)"
+nodes: Main session | Explore sub-agent
+nodes: Repository
+Main session -> Explore sub-agent (brief) [Main session = 40k tokens; Explore sub-agent = 5k tokens]: ¿Dónde está implementada la ordenación de tablas y qué se puede reutilizar? El hijo parte de este encargo, no del historial del padre.
+Explore sub-agent -> Repository (grep) [Explore sub-agent = 15k tokens]: Las primeras búsquedas son demasiado amplias y devuelven cientos de líneas. Caen en la ventana del hijo.
+Repository -> Explore sub-agent (12 files) [Explore sub-agent = 60k tokens]: Lee una docena de ficheros para encontrar los dos que importan. La sesión principal no ha crecido ni un token.
+Explore sub-agent -> Main session (summary) [Main session = 41k tokens; Explore sub-agent = finished]: Vuelven veinticinco líneas con rutas. Lo que el resumen se deja fuera, la sesión principal no sabe que le falta.
+Main session -> Repository (2 files) [Main session = 46k tokens]: Abre solo los dos ficheros que va a cambiar. Si hubiera buscado por su cuenta, rondaría los 100k antes de la primera edición.
 ```
 
 La calidad del relevo depende por completo del encargo, así que defino el explorador una vez y le doy un contrato de salida explícito:
@@ -246,6 +248,26 @@ Reiniciar a propósito: /compact con foco en las pausas naturales; /clear entre 
 La ingeniería de contexto no convierte un mal plan en uno bueno. Si la tarea está mal especificada, una ventana limpia te da una versión rápida y segura de sí misma de lo que no era; el arreglo está antes, en [la especificación](/blog/spec-driven-ai-sdlc). También tiene rendimientos decrecientes en tareas cortas: para un arreglo de veinte minutos, una sesión nueva con un buen fichero de reglas es toda la ingeniería de contexto que necesitas, y lo demás es ceremonia.
 
 Cada técnica de este artículo cambia una cosa por otra. La compactación pierde detalles que quizá necesitabas. Los subagentes cuestan tokens y esconden su razonamiento. Traer las cosas justo a tiempo es más lento que tener la respuesta ya cargada, y depende de que el agente sepa qué buscar. Los ficheros de memoria se quedan obsoletos y, si nadie los poda, acaban envenenando las sesiones ellos mismos. La habilidad está en elegir ese intercambio a propósito, en lugar de dejar que la ventana se llene hasta que elija por ti.
+
+```quiz
+En el chat dijiste «no toques la API pública». Una hora y una compactación después, el agente la cambia. ¿Qué lo arregla de verdad?
++ Escribirlo en un fichero que se vuelva a leer
+- Usar un modelo con una ventana cinco veces mayor
+- Repetirlo en el chat con más énfasis
+> Lo que solo está en el chat se resume con todo lo demás. El fichero de reglas raíz se vuelve a leer de disco tras cada compactación.
+
+Recortas todos los resultados largos de herramientas. ¿Qué no se te puede olvidar?
+- Dejar solo las primeras líneas, que es donde están los errores
+- Quitar también los intentos fallidos, para ahorrar más
++ Decir que se ha cortado y dónde está el resto
+> Un corte que el modelo no ve parece una respuesta completa. Con la ruta del log entero puede buscar lo que necesite. Y un intento fallido, con su error, le ayuda a no repetirlo.
+
+¿Cuándo no compensa mandar la exploración a un subagente?
+- Cuando la búsqueda va a leer muchos ficheros
++ Cuando ya sabes qué fichero hay que abrir
+- Cuando la ventana principal ya está a medias
+> Un subagente te da una ventana limpia y te cobra sus propios tokens y una pérdida de detalle. Si ya conoces el fichero, leerlo es más barato y más exacto.
+```
 
 ## Para seguir aprendiendo
 

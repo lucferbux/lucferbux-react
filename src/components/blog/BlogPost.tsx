@@ -4,6 +4,9 @@ import ScrollRegion from "../common/ScrollRegion";
 import CodeBlock from "./CodeBlock";
 import Mermaid from "./Mermaid";
 import Steps from "./Steps";
+import Play from "./interactive/Play";
+import Quiz from "./interactive/Quiz";
+import Sim from "./interactive/Sim";
 import {
   remarkCallouts,
   rehypeBlocks,
@@ -17,6 +20,7 @@ import type { Components } from "react-markdown";
 import { Children, isValidElement, useMemo } from "react";
 import type { ReactNode, ReactElement } from "react";
 import "../../styles/blog.css";
+import "../../styles/blog-interactive.css";
 import { useTranslation, type Messages } from "../../i18n/LanguageContext";
 import { formatDate } from "../../i18n/formatDate";
 import { Link } from "react-router";
@@ -220,6 +224,12 @@ const makeComponents = (
     const title = prop(props, "dataTitle");
     if (block === "mermaid") return <Mermaid source={source} caption={title} />;
     if (block === "steps") return <Steps source={source} meta={meta} />;
+    if (block === "play") return <Play source={source} caption={title} />;
+    if (block === "quiz") return <Quiz source={source} title={title} />;
+    if (block === "sim") {
+      const name = meta?.trim().split(/\s/)[0] ?? "";
+      return <Sim name={name} source={source} title={title} />;
+    }
     return (
       <CodeBlock
         language={prop(props, "dataLanguage")}

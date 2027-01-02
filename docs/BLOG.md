@@ -6,7 +6,8 @@ This is the reference for everything the renderer understands, and the
 house rules for using it.
 
 `npx vitest run tests/unit/content` checks every post: frontmatter, that
-every Mermaid diagram parses, and that `steps` blocks are well formed. Run it
+every Mermaid diagram parses, and that the `steps`, `play`, `quiz` and `sim`
+blocks are well formed. Run it
 after touching any article.
 
 ## Publishing a post
@@ -120,6 +121,80 @@ Verify: Tests and the commands the spec named.
 
 Use this instead of ASCII arrows in a code block (`a -> b -> c`) — those were
 the ugliest thing on the old blog.
+
+### Play — ` ```play `
+
+A diagram the reader plays step by step: a message travels from box to box
+while one or two sentences say what is happening. Use it for anything that
+happens **in an order**: a request, a protocol, a loop, a race.
+
+````md
+```play title="From kubectl to etcd"
+nodes: kubectl | API server | etcd
+nodes: Scheduler | Kubelet
+kubectl -> API server (POST): You send the object. Nothing runs yet.
+API server -> etcd (write) [etcd = Pod, no node]: It is checked and stored.
+API server -> Scheduler, Kubelet (watch): Both hear about it.
+Scheduler [Scheduler = picks node-2]: It compares the nodes and chooses one.
+```
+````
+
+- `nodes:` — one line per row, up to three boxes a row (four at most), names
+  of 18 characters or fewer.
+- `From -> To (label) [Node = state; Other = state]: Text.` Label and states
+  are optional. Without `-> To`, the step happens inside one box. Several
+  targets go with commas.
+- A state stays on its box until another step changes it. `Node =` clears it.
+  22 characters or fewer.
+- Names, labels and states cannot contain `:`, `(`, `)`, `[`, `]` or `>`. They
+  are part of the figure, so they stay **in English** in both versions; the
+  text of each step is **translated**.
+- 5–9 steps. `Inline code` works in the text; other Markdown does not.
+- It replaces a static diagram of the same thing. Do not show both.
+
+### Quiz — ` ```quiz `
+
+Questions to check yourself, near the end of an article. One question per
+paragraph: `+` is the right answer, `-` a wrong one, `>` the explanation,
+which shows after any choice.
+
+````md
+```quiz
+A watch event is lost. What happens to the object?
+- It is never reconciled
++ The next event or relist reconciles it
+> The controller compares states. The event only says "look at this one".
+```
+````
+
+Two or three questions, about decisions and consequences, never about names
+or dates. Wrong answers must be mistakes someone would really make. Put the
+right answer in a different position each time, and do not make it the longest.
+
+### Sim — ` ```sim <name> `
+
+A small simulator. They live in `src/components/blog/interactive/sims/`, each
+in its own chunk, with their logic in `models.ts`. The text of the block says
+what to try; it is also all that the Markdown version shows.
+
+````md
+```sim workqueue title="Ten changes, two reconciles"
+Press "10 changes to web" and count the reconciles.
+```
+````
+
+| Name             | What it shows                                                |
+| ---------------- | ------------------------------------------------------------ |
+| `workqueue`      | client-go's queue: de-duplication, workers, back-off         |
+| `gpu-fit`        | Whether a model fits a GPU, and how many requests at once    |
+| `batching`       | Static against continuous batching                           |
+| `gang`           | Pod-by-pod scheduling, whole jobs, and backfill              |
+| `rollout`        | `maxSurge` and `maxUnavailable` in a rolling update          |
+| `context-window` | What fills an agent's window, and what each turn sends again |
+| `checkpoint`     | How often to save a training job                             |
+| `reliability`    | Steps that are each 95% right, in a row                      |
+
+To add one: the component, a line in `Sim.tsx` and another in `simNames.ts`.
 
 ### Callouts
 

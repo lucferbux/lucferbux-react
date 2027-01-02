@@ -34,12 +34,16 @@ Lo que funciona es tratar cada fase como un trabajo distinto, con su propio cont
 
 El artefacto entre fases es lo que hace que funcione. Un plan en markdown, un diff, la salida de una suite. Cada uno es pequeño, revisable por una persona, y no arrastra el desorden del paso anterior.
 
-```mermaid title="Four jobs, three artifacts between them"
-flowchart LR
-  PL["Plan<br/>read-only session"] -- "plan.md" --> IM["Implement<br/>fresh session"]
-  IM -- "diff" --> RV["Review<br/>clean session"]
-  PL -. "plan.md" .-> RV
-  RV -- "findings" --> VE["Verify<br/>tests · lint · build"]
+```play title="Cuatro trabajos, y con qué empieza cada uno"
+nodes: Plan | Implement
+nodes: Review | Verify
+Plan [Plan = full of exploration]: Lee el repositorio, se mete en callejones sin salida y te hace preguntas. No cambia nada.
+Plan -> Implement (plan.md) [Plan = closed; Implement = 40 lines of plan]: Solo cruza el plan. Los callejones sin salida se quedan atrás, y también lo que se te olvidó escribir.
+Implement [Implement = plan + its own noise]: Prueba una cosa, falla, prueba otra. Ese ruido está ahora en su ventana.
+Implement -> Review (diff) [Review = diff and plan only]: La revisión recibe el diff y `plan.md`. No sabe qué intentos fallaron, así que no puede disculparlos.
+Review -> Verify (a finding) [Review = given X, returns Y; Verify = it happens]: El hallazgo viene con una entrada, así que lo resuelve un comando. Aquí ningún modelo opina.
+Verify -> Implement (failing case) [Implement = fixes one thing]: Lo que vuelve es un caso que falla, no una discusión.
+Implement -> Verify (new diff) [Verify = pass]: Pasan los tests, el linter y la build. El caso se queda como test.
 ```
 
 Lo que cada sesión puede ver es, en realidad, todo el diseño:
@@ -133,6 +137,26 @@ sequenceDiagram
     T-->>You: Correct output
     Note over You,T: An opinion. Discard it.
   end
+```
+
+```quiz
+Pides a la sesión que ha escrito el código que lo revise, y no encuentra nada. ¿Qué te dice eso?
++ Muy poco: está juzgando sus propios motivos
+- Que el código seguramente está bien, porque es quien mejor lo conoce
+- Que necesitas un modelo más grande para las revisiones
+> En su ventana está la justificación de cada decisión. Una sesión limpia que solo ve el diff y el plan no tiene nada que defender.
+
+La sesión de implementación empieza a abrir ficheros que el plan no menciona. ¿Qué arreglas?
+- La sesión: le dices que se ciña al plan
++ El plan, al que le faltaba algo
+- El reparto: planificar e implementar en la misma sesión
+> Está reconstruyendo lo que debería haber traído el handoff, y puede decidir otra cosa. Añade al plan los ficheros y las trampas, y vuelve a empezar desde él.
+
+¿Qué dos trabajos pueden ir a la vez?
+- Dos arreglos en funciones distintas de un mismo fichero
+- Renombrar un hook y añadir una pantalla que lo usa
++ Dos revisiones del mismo diff
+> Las dos revisiones solo leen. En las otras dos opciones, ambos trabajos pueden escribir en el mismo fichero, y alguien tiene que arreglarlo a mano.
 ```
 
 ## Lo que hay que llevarse

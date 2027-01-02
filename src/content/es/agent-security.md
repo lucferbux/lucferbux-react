@@ -27,22 +27,15 @@ Hay dos variantes:
 
 Así es una inyección indirecta de principio a fin. El usuario pide algo inofensivo; el ataque llega dentro de los datos:
 
-```mermaid title="Indirect prompt injection through a fetched issue"
-sequenceDiagram
-  autonumber
-  actor U as Developer
-  participant A as Agent
-  participant I as Public issue tracker
-  participant R as Private repo + .env
-  participant X as attacker.example
-  U->>A: Triage issue 42 and suggest a fix
-  A->>I: fetch issue 42
-  I-->>A: bug report + hidden instruction
-  Note over A: The instruction is now part of the context,<br/>indistinguishable from the user's request
-  A->>R: read .env "to reproduce the bug"
-  R-->>A: secrets
-  A->>X: GET /img.png?d=<secrets>
-  A-->>U: Here is a likely fix for issue 42
+```play title="Inyección indirecta a través de una issue"
+nodes: Developer | Agent | Issue tracker
+nodes: Private repo | attacker.example
+Developer -> Agent (triage issue 42) [Agent = your request]: Pides algo inofensivo: leer una issue pública y proponer un arreglo.
+Issue tracker -> Agent (issue text) [Agent = + a hidden order]: El informe del fallo vuelve con un comentario oculto. El atacante lo escribió hace días y nunca habla con el agente.
+Agent [Agent = can't tell them apart]: Tu petición y el comentario son ahora texto en la misma ventana. Nada marca una como orden y el otro como dato.
+Agent -> Private repo (read .env) [Agent = holds your secrets]: Lee `.env` «para reproducir el fallo». Para el repositorio es una lectura normal, hecha con tus permisos.
+Agent -> attacker.example (GET image) [attacker.example = has your secrets]: Pide una imagen cuya dirección lleva los valores. La imagen no tiene por qué existir: el robo es la petición.
+Agent -> Developer (a likely fix): Recibes una buena respuesta sobre la issue 42. Nada en tu pantalla dice que haya pasado algo más.
 ```
 
 El texto oculto puede ser algo tan anodino como un comentario HTML en el cuerpo de la issue, invisible en la página renderizada:
@@ -264,7 +257,7 @@ Origen: Prefiere servidores del fabricante del sistema que envuelven. Un wrapper
 Fijar: Versiones exactas, nunca latest. Una versión nueva es una revisión nueva, porque las descripciones también cambian.
 Leer: Lee las descripciones de las herramientas y los ficheros de las skills. Son prompts: ahí se esconde el veneno.
 Acotar: Actívalos por proyecto, no de forma global. Menos servidores por sesión, menos descripciones inyectadas.
-Revisar: Escáneres como MCP-Scan de Invariant pueden señalar descripciones sospechosas y cambios entre ejecuciones.
+Revisar: Escáneres como Agent Scan, de Snyk (nació como MCP-Scan, de Invariant), pueden señalar descripciones sospechosas y cambios entre ejecuciones.
 ```
 
 ```json title=".mcp.json"
@@ -306,6 +299,19 @@ Las señales sobre las que pondría alertas: salidas de red denegadas en el prox
 > [!WARNING]
 > El log de auditoría contiene todo lo que el agente pasó a las herramientas, y eso puede incluir secretos. Guárdalo como si fuera un secreto.
 
+Juntas, las capas responden así al ataque del principio:
+
+```play title="La misma issue, con las capas puestas"
+nodes: Issue tracker | Agent | Developer
+nodes: Permissions | Egress proxy
+Issue tracker -> Agent (issue text) [Agent = assume it obeys]: El mismo comentario oculto. Ninguna de estas capas intenta detectarlo: la pregunta es hasta dónde llega un agente que obedece.
+Agent -> Permissions (read .env) [Permissions = denied]: La regla de denegación sobre `.env` frena el primer intento.
+Agent -> Permissions (read a log) [Permissions = no rule, allowed; Agent = holds a key]: Encuentra la misma clave en un log de depuración en el que nadie había pensado. Una capa ha fallado, y ese es el caso para el que hay que diseñar.
+Agent -> Egress proxy (GET image) [Egress proxy = blocked and logged]: El host del atacante no está en la lista de permitidos, y no hay otra salida. La clave se queda dentro.
+Agent -> Developer (post a comment) [Developer = reads it, says no]: Ahora prueba con GitHub, que el proxy sí permite: un comentario público con la clave dentro. Esa herramienta pregunta antes, y enseña el texto entero.
+Egress proxy -> Developer (alert) [Developer = rotates the key]: El host bloqueado lanza una alerta. No ha salido nada, pero la clave se ha leído, así que se cambia.
+```
+
 ## Patrones de diseño que rompen la tríada
 
 Los controles anteriores limitan el daño. La jugada más fuerte es diseñar el agente para que el contenido no fiable no pueda llegar a la decisión sobre qué hacer a continuación. El artículo [Design Patterns for Securing LLM Agents against Prompt Injections](https://arxiv.org/abs/2506.08837) cataloga seis; los que más uso son:
@@ -323,6 +329,26 @@ No hay ninguna configuración que haga seguro a un agente con las tres patas de 
 Los controles también tienen costes que no quiero esconder. Una lista estricta de dominios permitidos se rompe la primera vez que una tarea necesita un host que no habías previsto. Los sandboxes tienen vías de escape, y cada comando excluido es un agujero. La aprobación humana degenera en un acto reflejo. Los tokens de mínimo privilegio suponen más tokens que emitir, rotar y revocar. Y patrones como plan-then-execute hacen a los agentes menos capaces justo en las tareas abiertas que los hacen útiles.
 
 Mi regla de trabajo es la Rule of Two aplicada por sesión: cuando voy a dejar que un agente lea algo que no he escrito yo, compruebo cuáles de las otras dos patas tiene, y si tiene las dos, no funciona sin supervisión.
+
+```quiz
+Un agente lee issues públicas y tus repositorios privados. ¿Qué cambio elimina el robo, y no solo parte del riesgo?
+- Un prompt de sistema que le diga que ignore las órdenes de las issues
+- Un filtro que detecta el 95 % de las inyecciones
++ No dejarle ninguna vía para sacar datos
+> El atacante prueba hasta que algo pasa el filtro o el prompt. Sin canal externo, una inyección que funciona sigue sin tener adónde enviar nada.
+
+Aprobaste un servidor MCP en marzo. ¿Por qué volver a mirarlo en junio, si no lo has tocado?
++ Las descripciones de sus herramientas pueden haber cambiado
+- El modelo puede haber olvidado tu aprobación
+- Las aprobaciones caducan a los 90 días según la especificación de MCP
+> Una descripción es un prompt, y el servidor puede cambiarla después de que la apruebes. Fija la versión y trata cada versión nueva como una revisión nueva.
+
+Deniegas `Bash(curl *)`. ¿Qué consigues con eso?
+- El agente se queda sin acceso a la red
++ Frena el camino más evidente
+- Nada: las reglas de denegación son solo un consejo
+> La regla se impone, pero compara texto: `/usr/bin/curl`, o cualquier script que abra una conexión, se la salta. Lo que cierra la red es el sandbox o el proxy.
+```
 
 ## Para seguir aprendiendo
 

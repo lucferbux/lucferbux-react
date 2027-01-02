@@ -42,23 +42,20 @@ cy.get("[data-cy=save]").click();
 cy.wait("@createProject").its("response.statusCode").should("eq", 201);
 ```
 
-```mermaid title="Waiting on the request, not the clock"
-sequenceDiagram
-  autonumber
-  participant T as Test
-  participant B as App in browser
-  participant API as API
-  T->>B: click save
-  B->>API: POST /api/projects
-  Note over T: cy.wait("@createProject") blocks here,<br/>however long the API takes
-  API-->>B: 201 Created
-  B-->>T: alias resolves with the response
-  T->>T: assert statusCode is 201
+```play title="Waiting on the request, not the clock"
+nodes: Test | Browser | API
+Test -> Browser (click save) [Test = clicked]: `cy.intercept` was set up before the click, so the request cannot slip past.
+Browser -> API (POST) [API = working; Test = waits for alias]: The app sends the request. `cy.wait("@createProject")` holds the test here.
+Test [Test = 500 ms, still waits]: A `cy.wait(500)` would move on now, with the API still working, and the next step would run against a save that has not happened.
+API -> Browser (201) [API = done; Browser = has the response]: The answer arrives after 900 ms. It could have been 90 and the test would not notice.
+Browser -> Test (alias) [Test = has the response]: The alias resolves at that moment, not one millisecond of waiting too many.
+Test [Test = status is 201]: And you get the response itself, so you can check the status and the body.
+Test -> Browser (toast) [Browser = Saved; Test = passes]: The last check looks at what the user sees. That one retries on its own.
 ```
 
 ## 2 · Selectors coupled to the design
 
-`cy.get(".btn-primary")` works until someone renames a Tailwind class. A selector should describe **what something is**, not how it's painted.
+`cy.get(".btn-primary")` works until someone renames the class. A selector should describe **what something is**, not how it's painted.
 
 ```js
 // Breaks on any styling refactor
@@ -68,13 +65,13 @@ cy.get(".flex > div:nth-child(2) button.btn-primary");
 cy.get("[data-cy=project-save]");
 ```
 
-My order of preference: an accessible role and name where one exists (`cy.contains("button", "Save")`), and `data-cy` where it doesn't. The dedicated attribute exists precisely so nobody changes it for visual reasons.
+My order of preference: the element and the text the user reads where there is one (`cy.contains("button", "Save")`), and `data-cy` where there isn't. The dedicated attribute exists precisely so nobody changes it for visual reasons.
 
 | Selector | Example | Breaks when |
 | --- | --- | --- |
 | **CSS structure** | `.flex > div:nth-child(2) button` | Anyone touches the layout |
 | **Styling class** | `.btn-primary` | Someone renames a class |
-| **Role and name** | `cy.contains("button", "Save")` | The visible text changes — which a user would notice too |
+| **Element and text** | `cy.contains("button", "Save")` | The visible text changes — which a user would notice too |
 | **`data-cy`** | `[data-cy=project-save]` | Someone deletes it on purpose |
 
 ## 3 · Tests that depend on each other
@@ -96,14 +93,17 @@ That `loginByApi` matters more than it looks. If every test goes through the log
 ```js title="cypress/support/commands.js" {2}
 Cypress.Commands.add("loginByApi", (email) => {
   cy.session(email, () => {
-    cy.request("POST", "/api/auth/login", { email, password: Cypress.env("pw") })
-      .its("body.token")
-      .then((token) => window.localStorage.setItem("token", token));
+    // Cypress 15.10+. Before that: Cypress.env("pw")
+    cy.env(["pw"]).then(({ pw }) => {
+      cy.request("POST", "/api/auth/login", { email, password: pw })
+        .its("body.token")
+        .then((token) => window.localStorage.setItem("token", token));
+    });
   });
 });
 ```
 
-`cy.session` caches the result between tests, so the cost is paid once per suite.
+`cy.session` caches the result between tests, so the cost is paid once per spec file. With `cacheAcrossSpecs: true`, once per run.
 
 ```mermaid title="What each test does before its first assertion"
 flowchart TB
@@ -154,6 +154,26 @@ export default defineConfig({
 
 > [!WARNING]
 > That `retries` deserves a caveat. Retrying in CI hides flakiness rather than fixing it, and it is debt. I use it as a safety net while a suite matures, on the condition of looking at *which* test is retrying: if one retries consistently, it is broken, not flaky.
+
+```quiz
+A test fails one time in ten because a table sometimes takes long to load. What do you change?
+- `cy.wait(2000)` before reading the table
+- `retries: 3` for that test
++ Wait for the request that fills the table
+> The number will be too short again some day, and the retry only hides it. The request is the condition that you are really waiting for.
+
+"Edit project" fails, but only when "create project" has failed before. What is wrong?
++ It uses the project that the other test created
+- It needs to run in its own file
+- It needs `cy.session`
+> Each test should start from data that it seeds itself. Another file or a cached login would leave the dependency as it is.
+
+The sign-up form has 14 validation rules. Where do you test them?
+- All of them in Cypress, because it is the real form
++ In unit tests, with one sign-up in Cypress
+- In Cypress, but only on the main branch
+> The rules are pure logic: milliseconds each, one layer down. The E2E only has to prove that a person can sign up.
+```
 
 ## The value test
 

@@ -88,6 +88,17 @@ WHERE id = $1 AND lease_owner = $2 AND lease_version = $3;
 -- 0 rows updated => you lost the lease; discard your result.
 ```
 
+```play title="A lease expires under a worker that is still alive"
+nodes: Worker A | Worker B
+nodes: Task queue
+Worker A -> Task queue (claim) [Task queue = leased, version 7; Worker A = holds version 7]: A takes the task for 20 minutes. The version number goes up with every claim.
+Worker A [Worker A = long test run]: It starts a test run that takes 25 minutes. Meanwhile it makes no progress that it could report, so it doesn't renew.
+Task queue [Task queue = lease expired]: Minute 20. The queue can't tell a slow worker from a dead one, and it doesn't try to.
+Worker B -> Task queue (claim) [Task queue = leased, version 8; Worker B = holds version 8]: B claims the same task. Two agents are now working on it, and that is allowed.
+Worker A -> Task queue (done, version 7) [Worker A = 0 rows, discards]: A finishes and presents an old version. The `WHERE` matches nothing. Without the token, A would close a task that belongs to B.
+Worker B -> Task queue (done, version 8) [Task queue = done; Worker B = finished]: Only the current holder can close it. One result counts, whatever the order in which they finish.
+```
+
 Martin Kleppmann's [How to do distributed locking](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) is the classic write-up of why the token matters. An agent that pauses for a long tool call is the GC pause from that article, just much longer.
 
 ## Partial failure, retries, and idempotent tasks
@@ -129,8 +140,10 @@ async function withBackoff<T>(fn: () => Promise<T>, maxAttempts = 6): Promise<T>
       return await fn();
     } catch (err) {
       if (!isRetryable(err) || attempt === maxAttempts) throw err;
-      const base = retryAfterMs(err) ?? 1000 * 2 ** attempt;   // trust the server first
-      const delay = Math.min(base, 60_000) * (0.5 + Math.random()); // full jitter
+      const wait = retryAfterMs(err);
+      const delay = wait != null
+        ? wait + Math.random() * 1000                            // never earlier than asked
+        : Math.random() * Math.min(1000 * 2 ** attempt, 60_000); // full jitter
       await new Promise((r) => setTimeout(r, delay));
     }
   }
@@ -141,7 +154,7 @@ export const runAll = (tasks: Task[]) =>
   Promise.all(tasks.map((t) => limit(() => withBackoff(() => runAgent(t)))));
 ```
 
-The frameworks are converging on the same knobs. The Claude Agent SDK caps concurrent sub-agents, defaulting to 20, and refuses to spawn more past the cap. The workflow runtime runs up to 16 concurrent agents by default and caps a single run at 1,000 agents in total ([subagent docs](https://code.claude.com/docs/en/agent-sdk/subagents), [workflow docs](https://code.claude.com/docs/en/workflows.md)). Whatever runtime you use, find these numbers before you need them.
+The frameworks are converging on the same knobs. The Claude Agent SDK caps concurrent sub-agents, defaulting to 64 on a machine with more than 4 GB of memory, and refuses to spawn more past the cap. The workflow runtime runs up to 16 concurrent agents by default and caps a single run at 1,000 agents in total ([subagent docs](https://code.claude.com/docs/en/agent-sdk/subagents), [workflow docs](https://code.claude.com/docs/en/workflows.md)). Whatever runtime you use, find these numbers before you need them.
 
 ## Shared state vs. message passing
 
@@ -247,6 +260,26 @@ One last number for scale. Carlini's 16 agents used about 2 billion input tokens
 A swarm pays off when the work is **wide** (many independent pieces), **checkable** (an oracle exists that doesn't need a human), and **big enough** that wall-clock time matters more than tokens. A compiler with a huge test suite fits. A large migration with a type-checker and tests fits. A feature that needs one coherent design doesn't. Neither does anything where the hard part is deciding what to build, because no queue fixes an unclear spec ([/blog/spec-driven-ai-sdlc](/blog/spec-driven-ai-sdlc)). And neither does a codebase without tests, because without an oracle a swarm just produces unverified code in parallel.
 
 Even when it fits, the published results come with caveats. Cursor notes their Solid-to-React migration still needs careful review. Carlini is explicit about where his compiler falls short. The swarm moves the bottleneck to verification and review. That's the right place for it, but it's still a bottleneck, and it's still yours.
+
+```quiz
+Two workers finish the same task because a lease expired. Is that a bug?
+- Yes: a correct lease makes that impossible
++ No, if only one result can be committed
+- Yes: the lease was too short, so make it a day
+> Leases give you at-least-once. The fencing token decides which result counts. A one-day lease would only mean waiting a day for a worker that died.
+
+Worker A died with half of its edits done. B retries the task. Where should it start?
+- In A's worktree, to save what was done
+- In A's worktree, after asking B to review it
++ In a new worktree from the base commit
+> B can't know which edits were finished and which were halfway. If there is something worth keeping, it should be a commit that passed a check.
+
+Five agents with the same model and prompt agree that the code is correct. How much is that worth?
++ About one vote
+- Five independent votes
+- As much as a passing test suite
+> They share the same blind spots, so their errors come together. A test that can fail is worth more than any number of opinions.
+```
 
 ## Further reading
 

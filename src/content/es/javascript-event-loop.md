@@ -101,19 +101,18 @@ console.log("end");
 // timeout
 ```
 
-```mermaid title="Who runs when"
-sequenceDiagram
-  participant S as Call stack
-  participant M as Microtask queue
-  participant T as Task queue
-  Note over S: logs "script"
-  S->>T: setTimeout callback
-  S->>M: then callback
-  Note over S: logs "end", script finishes
-  M->>S: drained first
-  Note over S: logs "promise"
-  T->>S: next task
-  Note over S: logs "timeout"
+```play title="Quién se ejecuta y cuándo"
+nodes: Call stack | Environment
+nodes: Microtasks | Tasks
+nodes: Console
+Call stack -> Console (log) [Call stack = script; Console = script]: El propio script es la primera tarea. Entra en la pila y escribe su primera línea.
+Call stack -> Environment (setTimeout) [Environment = timer, 0 ms]: El motor le entrega el callback al entorno y sigue. No espera.
+Environment -> Tasks (timer fires) [Environment =; Tasks = timeout callback]: El temporizador vence y el callback entra en la cola de tareas. La pila está ocupada, así que ahí se queda.
+Call stack -> Microtasks (then) [Microtasks = promise callback]: La promesa ya está resuelta, así que el callback de su `.then` va directo a la cola de microtareas.
+Call stack -> Console (log) [Console = script, end]: Sigue siendo el mismo script: escribe su última línea. Hay dos callbacks esperando y no se ha ejecutado ninguno.
+Call stack [Call stack = empty]: El script termina y la pila se vacía. Sólo ahora elige el event loop.
+Microtasks -> Call stack (drained first) [Microtasks = empty; Call stack = promise callback; Console = script, end, promise]: Primero las microtareas, y todas, aunque esta se haya encolado después del temporizador.
+Tasks -> Call stack (next task) [Tasks = empty; Call stack = timeout callback; Console = … promise, timeout]: Cuando no quedan microtareas, el bucle coge una tarea. El temporizador de 0 ms sale el último.
 ```
 
 `promise` sale antes que `timeout` aunque se haya registrado después. Esto tiene una consecuencia práctica incómoda: una cadena de microtareas que se regenera a sí misma **bloquea el renderizado indefinidamente**, porque el event loop nunca llega a la siguiente tarea.
@@ -154,6 +153,26 @@ console.log("c");
 
 > [!TIP]
 > Cuando un temporizador salta tarde, la pregunta no es «qué le pasa al temporizador» sino «qué había en la pila». Las *long tasks* del panel Performance (todo lo que pase de 50 ms) suelen ser la respuesta.
+
+```quiz
+El manejador de un clic hace un cálculo de 300 ms. Metes ese mismo cálculo en un `setTimeout(fn, 0)`. ¿Qué cambia?
+- La página responde mientras se calcula
++ El bloqueo empieza un poco más tarde
+- El navegador lo ejecuta en el hilo del temporizador
+> El callback sigue necesitando la pila, y la ocupa 300 ms. Para que la página responda, trocea el trabajo o mándalo a un Web Worker.
+
+Un callback de `.then` encola otro `.then`, que encola otro, y así sin fin. ¿Qué pasa con un clic?
++ Espera para siempre
+- Se atiende entre dos microtareas
+- Se atiende en la siguiente vuelta, como con `setTimeout`
+> La cola de microtareas tiene que estar vacía antes de que el bucle coja otra tarea, y un clic es una tarea. Aquí no se vacía nunca.
+
+Llamas a una función `async` sin `await`. ¿Cuándo se ejecuta lo que hay antes de su primer `await`?
+- Cuando termina el script actual
+- En la siguiente microtarea
++ Inmediatamente, antes de que la llamada retorne
+> Una función `async` se ejecuta de forma síncrona hasta su primer `await`. Sólo el resto se convierte en microtarea.
+```
 
 ## El modelo mental
 
